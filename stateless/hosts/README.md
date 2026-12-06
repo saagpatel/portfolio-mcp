@@ -11,8 +11,7 @@ node -p 'JSON.stringify({runId: require("node:crypto").randomUUID()})' >"$run_di
 printf '%s\n' "$run_dir"
 ```
 
-Use one fixture process and a fresh log per host so a request can be
-attributed even if it has no client metadata. From the repository root,
+Use one fixture process and a fresh log per host. From the repository root,
 repeat this setup with `host` set to `claude-code`, `codex`, `cursor`, or
 `antigravity`.
 
@@ -20,7 +19,8 @@ repeat this setup with `host` set to `claude-code`, `codex`, `cursor`, or
 host=claude-code
 run="$run_dir/$host"
 mkdir "$run"
-node stateless/server.mjs --port 0 --log "$run/server.jsonl" --reject-session-header
+run_id="$(node -p 'require(process.argv[1]).runId' "$run_dir/run.json")"
+node stateless/server.mjs --port 0 --run-id "$run_id" --log "$run/server.jsonl" --reject-session-header
 ```
 
 In the host terminal, set `root`, `run_dir`, and `host` to the same values
@@ -86,13 +86,14 @@ node "$root/stateless/hosts/collect.mjs" --run-dir "$run_dir" --host "$host" \
 Use `--error "reason"` to attach a specific failure such as an unsupported
 configuration or host CLI error. If the host could not be launched, create an
 empty `stdout.txt` and supply the reason. If the fixture could not start,
-create an empty `server.jsonl` too. The collector treats a successful
-tool response in that run's server log as a connection. It takes the return
-value from the JSON object between the single pair of `<<<RESULT` and
-`RESULT>>>` markers in host stdout. Keep the raw stdout, stderr, and server
-log for diagnosis.
+create an empty `server.jsonl` too. The collector checks for the
+[required native MCP request sequence](../README.md) in the server log. It
+reads the JSON object between the single pair of `<<<RESULT` and `RESULT>>>`
+markers in host stdout. Every log line and the marked object must carry the
+run ID from `run.json`. Keep the raw stdout, stderr, and server log for diagnosis.
 
-The collector writes `<host>.json` in `$run_dir` with the ID from `run.json`.
+The collector writes `<host>.json` in `$run_dir`. A host that could not be
+run can have an empty log and empty stdout.
 After collecting the reports, run the diff from the repository root.
 
 ```sh

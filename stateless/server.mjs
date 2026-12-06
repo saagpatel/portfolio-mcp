@@ -24,15 +24,11 @@ const tool = {
 	description: "Return the fixed portfolio MCP stateless fixture.",
 	inputSchema: { type: "object", additionalProperties: false },
 };
-const fixture = JSON.parse(
-	readFileSync(new URL("fixture.json", import.meta.url), "utf8"),
-);
-const fixtureText = JSON.stringify(fixture);
-
 const { values, tokens } = parseArgs({
 	options: {
 		port: { type: "string", default: "0" },
 		log: { type: "string" },
+		"run-id": { type: "string" },
 		"reject-session-header": { type: "boolean" },
 		"allow-session-header": { type: "boolean" },
 	},
@@ -42,6 +38,17 @@ const port = Number(values.port);
 if (!/^\d+$/.test(values.port) || port > 65535) {
 	throw new Error("--port must be an integer from 0 to 65535");
 }
+const runId = values["run-id"];
+if (!runId || !/^[A-Za-z0-9_-]+$/.test(runId)) {
+	throw new Error(
+		"--run-id must be a nonempty string of letters, digits, hyphens, or underscores",
+	);
+}
+const fixture = {
+	...JSON.parse(readFileSync(new URL("fixture.json", import.meta.url), "utf8")),
+	runId,
+};
+const fixtureText = JSON.stringify(fixture);
 const sessionOption = tokens.findLast(
 	(token) =>
 		token.name === "reject-session-header" ||
@@ -61,6 +68,7 @@ function stringOrNull(value) {
 const server = createServer(async (request, response) => {
 	const headers = request.headers;
 	const entry = {
+		runId,
 		time: new Date().toISOString(),
 		method: request.method,
 		rpcMethod: null,
@@ -70,6 +78,7 @@ const server = createServer(async (request, response) => {
 		clientInfo: null,
 		headers: {
 			Accept: headers.accept ?? null,
+			"User-Agent": headers["user-agent"] ?? null,
 			"MCP-Protocol-Version": headers["mcp-protocol-version"] ?? null,
 			"Mcp-Method": headers["mcp-method"] ?? null,
 			"Mcp-Name": headers["mcp-name"] ?? null,
@@ -85,6 +94,7 @@ const server = createServer(async (request, response) => {
 		}
 		appendFileSync(log, `${JSON.stringify(entry)}\n`);
 		response.statusCode = status;
+		response.setHeader("X-Fixture-Run-Id", runId);
 		if (body) response.setHeader("Content-Type", "application/json");
 		response.end(
 			body ? JSON.stringify({ jsonrpc: "2.0", id, ...body }) : undefined,

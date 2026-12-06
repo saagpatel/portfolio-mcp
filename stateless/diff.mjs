@@ -2,7 +2,7 @@ import { hash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual, parseArgs } from "node:util";
-import { hasSuccessfulFixturePing } from "./fixture-call.mjs";
+import { fixtureConnection } from "./fixture-call.mjs";
 
 const hosts = ["claude-code", "codex", "cursor", "antigravity"];
 const fixture = JSON.parse(
@@ -50,7 +50,8 @@ function readReport(host) {
 	// The archived reports predate run IDs. Their manifests pin the original bytes.
 	const belongsToRun =
 		run.reportSha256 === undefined
-			? report.runId === run.runId
+			? report.runId === run.runId &&
+				report.server_log.every((entry) => entry?.runId === run.runId)
 			: hash("sha256", contents) === run.reportSha256?.[host];
 	if (!belongsToRun) return { error: "Result file belongs to a different run" };
 	return report;
@@ -98,11 +99,15 @@ for (const host of hosts) {
 	const evidence = report.server_log
 		? `initialize: ${initialized ? "yes" : "no"}; session header: ${sessionHeader ? "yes" : "no"}`
 		: "initialize: unknown; session header: unknown";
-	const connected =
-		report.connected === true && hasSuccessfulFixturePing(report.server_log);
+	const connection =
+		report.connected === true
+			? fixtureConnection(report.server_log, host)
+			: null;
+	const connected = connection !== null && connection.clientInfoName !== null;
 	const reason =
-		report.connected === true && !connected
-			? "No successful fixture_ping response in server_log"
+		connection && !connected
+			? (connection.error ??
+				"No successful fixture_ping response in server_log")
 			: report.error?.replace(/\s+/g, " ").trim();
 	const matched = connected && isDeepStrictEqual(fixture, report.returned);
 	let outcome;

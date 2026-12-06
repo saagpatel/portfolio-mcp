@@ -26,6 +26,8 @@ import fixture from "../stateless/fixture.json";
 
 const scripts = fileURLToPath(new URL("../stateless/", import.meta.url));
 const version = "2026-07-28";
+const runId = "current-run";
+const clientInfoKey = "io.modelcontextprotocol/clientInfo";
 const encodedFixtureName = `=?base64?${Buffer.from("fixture_ping").toString("base64")}?=`;
 const serverInfo = {
 	"io.modelcontextprotocol/serverInfo": {
@@ -85,7 +87,16 @@ function run(script: string, ...args: string[]) {
 async function start(log: string, ...args: string[]) {
 	const child = spawn(
 		process.execPath,
-		[join(scripts, "server.mjs"), "--port", "0", "--log", log, ...args],
+		[
+			join(scripts, "server.mjs"),
+			"--port",
+			"0",
+			"--log",
+			log,
+			"--run-id",
+			runId,
+			...args,
+		],
 		{ stdio: ["ignore", "pipe", "pipe"] },
 	);
 	const closed = once(child, "close");
@@ -152,10 +163,42 @@ describe("stateless fixture HTTP", () => {
 		if (directory) await rm(directory, { recursive: true, force: true });
 	});
 
+	it("echoes the run ID in response headers, tool output, and every log line", async () => {
+		const runLog = join(directory, "run.jsonl");
+		const fixtureServer = await start(runLog, "--run-id", runId);
+		try {
+			const call = await post(
+				fixtureServer.url,
+				rpc("tools/call", {
+					name: "fixture_ping",
+					_meta: { ...meta, [clientInfoKey]: { name: "cursor" } },
+				}),
+				{ "User-Agent": "Cursor/1.0" },
+			);
+			expect(call.headers.get("X-Fixture-Run-Id")).toBe(runId);
+			expect(await call.json()).toMatchObject({
+				result: { structuredContent: { ...fixture, runId } },
+			});
+			const rejected = await post(fixtureServer.url, rpc("initialize"));
+			expect(rejected.headers.get("X-Fixture-Run-Id")).toBe(runId);
+			expect(await logEntries(runLog)).toMatchObject([
+				{
+					runId,
+					clientInfo: { name: "cursor" },
+					headers: { "User-Agent": "Cursor/1.0" },
+				},
+				{ runId, status: 400 },
+			]);
+		} finally {
+			await fixtureServer.stop();
+		}
+	});
+
 	it("discovers, lists, and calls the fixture through the scripted client", async () => {
 		const client = run("client.mjs", "--url", url());
 		expect(client.status, client.stderr).toBe(0);
-		expect(JSON.parse(client.stdout)).toEqual(fixture);
+		const payload = { ...fixture, runId };
+		expect(JSON.parse(client.stdout)).toEqual(payload);
 		const entries = await logEntries(log);
 		expect(entries.map((entry) => entry.rpcMethod)).toEqual([
 			"server/discover",
@@ -181,8 +224,8 @@ describe("stateless fixture HTTP", () => {
 		});
 		expect(entries[2].result).toEqual({
 			resultType: "complete",
-			structuredContent: fixture,
-			content: [{ type: "text", text: JSON.stringify(fixture) }],
+			structuredContent: payload,
+			content: [{ type: "text", text: JSON.stringify(payload) }],
 			isError: false,
 			_meta: serverInfo,
 		});
@@ -333,7 +376,7 @@ describe("stateless fixture HTTP", () => {
 			);
 			expect(response.status).toBe(200);
 			expect(await response.json()).toMatchObject({
-				result: { structuredContent: fixture },
+				result: { structuredContent: { ...fixture, runId } },
 			});
 		},
 	);
@@ -444,14 +487,51 @@ describe("stateless fixture HTTP", () => {
 
 describe("stateless host reports", () => {
 	let directory: string;
-	const runId = "current-run";
 	const hosts = ["claude-code", "codex", "cursor", "antigravity"];
+	const accept = "application/json, text/event-stream";
 	const serverEntry = {
+		runId,
 		rpcMethod: "tools/call",
-		headers: { "Mcp-Name": "fixture_ping" },
+		headers: { Accept: accept, "Mcp-Name": "fixture_ping" },
 		status: 200,
 		result: { isError: false, structuredContent: fixture },
 	};
+	const callEntry = (name: string) => ({
+		...serverEntry,
+		clientInfo: { name },
+	});
+	const discoveryEntry = (name: string, method = "server/discover") => ({
+		runId,
+		rpcMethod: method,
+		headers: { Accept: accept },
+		status: 200,
+		clientInfo: { name },
+	});
+	const writeEvidence = async (entries: object[], stdoutRunId = runId) => {
+		const stdout = join(directory, "stdout.txt");
+		const log = join(directory, "server.jsonl");
+		await writeFile(
+			stdout,
+			`<<<RESULT\n${JSON.stringify({ ...fixture, runId: stdoutRunId })}\nRESULT>>>\n`,
+		);
+		await writeFile(
+			log,
+			entries.map((entry) => JSON.stringify(entry)).join("\n"),
+		);
+		return [stdout, log] as const;
+	};
+	const collect = (host: string, stdout: string, log: string) =>
+		run(
+			"hosts/collect.mjs",
+			"--host",
+			host,
+			"--stdout",
+			stdout,
+			"--log",
+			log,
+			"--run-dir",
+			directory,
+		);
 	const writeReport = (
 		host: string,
 		overrides: object = {},
@@ -464,7 +544,7 @@ describe("stateless host reports", () => {
 				runId,
 				connected: true,
 				returned: fixture,
-				server_log: [serverEntry],
+				server_log: [discoveryEntry(host), callEntry(host)],
 				error: null,
 				...overrides,
 			}),
@@ -478,6 +558,98 @@ describe("stateless host reports", () => {
 	});
 	afterEach(async () => {
 		if (directory) await rm(directory, { recursive: true, force: true });
+	});
+
+	it.each([
+		[
+			"stale pair",
+			"previous-run",
+			"previous-run",
+			"previous-run",
+			"server log",
+		],
+		["mixed log", runId, runId, "previous-run", "server log"],
+		["stale stdout", "previous-run", runId, runId, "stdout"],
+	])(
+		"rejects Cursor evidence from a previous run (%s)",
+		async (_, stdoutId, discoveryId, callId, source) => {
+			const paths = await writeEvidence(
+				[
+					{ ...discoveryEntry("cursor"), runId: discoveryId },
+					{ ...callEntry("cursor"), runId: callId },
+				],
+				stdoutId,
+			);
+			const result = collect("cursor", ...paths);
+			expect(result.status).toBe(1);
+			expect(result.stderr).toContain(`${source} belongs to a different run`);
+			await expect(
+				readFile(join(directory, "cursor.json")),
+			).rejects.toMatchObject({ code: "ENOENT" });
+		},
+	);
+
+	it.each([
+		["bare call", [callEntry("cursor")]],
+		[
+			"discovery after the call",
+			[callEntry("cursor"), discoveryEntry("cursor")],
+		],
+		["missing clientInfo", [discoveryEntry("cursor"), serverEntry]],
+		["wrong clientInfo", [discoveryEntry("codex"), callEntry("codex")]],
+		[
+			"curl",
+			[
+				discoveryEntry("cursor"),
+				{
+					...callEntry("cursor"),
+					headers: { ...serverEntry.headers, "User-Agent": "curl/8.7.1" },
+				},
+			],
+		],
+	])(
+		"rejects fixture success without native MCP evidence (%s)",
+		async (_, entries) => {
+			const result = collect("cursor", ...(await writeEvidence(entries)));
+			expect(result.status, result.stderr).toBe(0);
+			expect(
+				JSON.parse(await readFile(join(directory, "cursor.json"), "utf8")),
+			).toMatchObject({
+				connected: false,
+				error: expect.stringContaining("native MCP evidence"),
+			});
+			await writeReport("cursor", { server_log: entries });
+			const comparison = diff();
+			expect(comparison.stdout).toContain(
+				"cursor: could-not-connect: Missing native MCP evidence",
+			);
+		},
+	);
+
+	it.each([
+		["missing", null, "tools/call"],
+		["JSON only", "application/json", "tools/call"],
+		["JSON only on discovery", "application/json", "server/discover"],
+	])("reports non-compliant Accept (%s)", async (_, header, method) => {
+		const entries = [discoveryEntry("cursor"), callEntry("cursor")].map(
+			(entry) =>
+				entry.rpcMethod === method
+					? { ...entry, headers: { ...entry.headers, Accept: header } }
+					: entry,
+		);
+		const result = collect("cursor", ...(await writeEvidence(entries)));
+		expect(result.status, result.stderr).toBe(0);
+		expect(
+			JSON.parse(await readFile(join(directory, "cursor.json"), "utf8")),
+		).toMatchObject({
+			connected: false,
+			error: expect.stringContaining("Non-compliant Accept"),
+		});
+		await writeReport("cursor", { server_log: entries });
+		const comparison = diff();
+		expect(comparison.stdout).toContain(
+			"cursor: could-not-connect: Non-compliant Accept",
+		);
 	});
 
 	it("generates isolated host configs and collects the marked host object with its log", async () => {
@@ -504,25 +676,23 @@ describe("stateless host reports", () => {
 		const log = join(directory, "server.jsonl");
 		const returned = { ...fixture, answer: 7 };
 		const encodedEntry = {
-			...serverEntry,
-			headers: { "Mcp-Name": encodedFixtureName },
+			...callEntry("codex"),
+			headers: {
+				Accept: "text/event-stream, Application/JSON",
+				"Mcp-Name": encodedFixtureName,
+				"User-Agent": "codex-cli/1.0",
+			},
 		};
+		const entries = [discoveryEntry("codex", "tools/list"), encodedEntry];
 		await writeFile(
 			stdout,
-			`<<<RESULT\n${JSON.stringify(returned)}\nRESULT>>>\n`,
+			`<<<RESULT\n${JSON.stringify({ ...returned, runId })}\nRESULT>>>\n`,
 		);
-		await writeFile(log, `${JSON.stringify(encodedEntry)}\n`);
-		const report = run(
-			"hosts/collect.mjs",
-			"--host",
-			"codex",
-			"--stdout",
-			stdout,
-			"--log",
+		await writeFile(
 			log,
-			"--run-dir",
-			directory,
+			entries.map((entry) => JSON.stringify(entry)).join("\n"),
 		);
+		const report = collect("codex", stdout, log);
 		expect(report.status, report.stderr).toBe(0);
 		expect(
 			JSON.parse(await readFile(join(directory, "codex.json"), "utf8")),
@@ -530,8 +700,9 @@ describe("stateless host reports", () => {
 			host: "codex",
 			runId,
 			connected: true,
+			clientInfoName: "codex",
 			returned,
-			server_log: [encodedEntry],
+			server_log: entries,
 			error: null,
 		});
 	});
@@ -609,7 +780,7 @@ describe("stateless host reports", () => {
 			connected: false,
 			returned: null,
 			server_log: [
-				{ rpcMethod: "initialize", headers: { "Mcp-Session-Id": true } },
+				{ runId, rpcMethod: "initialize", headers: { "Mcp-Session-Id": true } },
 			],
 			error: "Legacy handshake refused",
 		});

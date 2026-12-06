@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { hasSuccessfulFixturePing } from "../fixture-call.mjs";
+import { fixtureConnection } from "../fixture-call.mjs";
 
 const { values } = parseArgs({
 	options: {
@@ -58,29 +58,43 @@ const serverLog = readFileSync(log, "utf8")
 	.split("\n")
 	.filter((line) => line.trim())
 	.map((line) => JSON.parse(line));
-const connected = hasSuccessfulFixturePing(serverLog);
+if (serverLog.some((entry) => entry?.runId !== run.runId)) {
+	throw new Error(
+		"The server log belongs to a different run or is missing a run ID",
+	);
+}
+const connection = fixtureConnection(serverLog, host);
+const connected = connection.clientInfoName !== null;
 const output = readFileSync(stdout, "utf8");
-let returned = null;
+let result = null;
 let outputError = null;
 try {
-	returned = readReturn(output);
+	result = readReturn(output);
 } catch (error) {
 	outputError =
 		error instanceof SyntaxError
 			? "The marked host result is invalid JSON"
 			: error.message;
 }
+if (result && result.runId !== run.runId) {
+	throw new Error(
+		"Host stdout belongs to a different run or is missing a run ID",
+	);
+}
+const { runId, ...fixtureValue } = result ?? {};
 const last = serverLog.at(-1);
 const connectionError = last
 	? `No successful fixture_ping response. Last request was ${last.rpcMethod ?? last.method} (HTTP ${last.status}${last.errorCode ? `, JSON-RPC ${last.errorCode}` : ""}).`
 	: "No HTTP requests reached the fixture";
 const report = {
 	host,
-	runId: run.runId,
+	runId: runId ?? serverLog[0]?.runId ?? run.runId,
 	connected,
-	returned,
+	clientInfoName: connection.clientInfoName,
+	returned: result ? fixtureValue : null,
 	server_log: serverLog,
-	error: error ?? (connected ? outputError : connectionError),
+	error:
+		connection.error ?? error ?? (connected ? outputError : connectionError),
 };
 writeFileSync(
 	join(runDir, `${host}.json`),
