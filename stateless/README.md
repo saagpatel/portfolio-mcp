@@ -1,0 +1,49 @@
+# Stateless MCP fixture
+
+This loopback server implements the MCP 2026-07-28 stateless dialect for one
+synthetic tool, `fixture_ping`. It serves the object in [fixture.json](fixture.json)
+as both JSON text and structured content. The live server in `src/` still
+speaks the older dialect. A passing fixture run gives no evidence about its
+compatibility with 2026-07-28.
+
+Start the server from the repository root.
+
+```sh
+mkdir -p stateless/results
+node stateless/server.mjs --port 0 --log stateless/results/scripted.jsonl
+```
+
+It binds to `127.0.0.1` and prints `listening <port>`. In another terminal, use
+that port in the URL.
+
+```sh
+node stateless/client.mjs --url http://127.0.0.1:<port>/mcp
+```
+
+The client discovers the server, lists tools, calls `fixture_ping`, and prints
+its structured content. Use `npx vitest run test/stateless.test.ts` to exercise
+the fixture and the report tools.
+
+The server records one JSON line per request. It appends to the `--log` file,
+or writes to stderr when the flag is omitted. Use a fresh log for each host run.
+The log records the presence of a session header and omits its value, as well
+as Authorization and Cookie headers. The accepted Origin, when supplied, is
+the listening address and port, `http://127.0.0.1:<port>`.
+
+The experiment rejects `initialize`. It also defaults to
+`--reject-session-header` and sends HTTP 400 for a request carrying
+`Mcp-Session-Id`. This deliberately departs from the protocol recommendation
+to ignore that header. Pass `--allow-session-header` to ignore it instead.
+
+Follow the [host run instructions](hosts/README.md) to collect the four real
+host reports. Then run the diff.
+
+```sh
+node stateless/diff.mjs
+```
+
+The diff reads `stateless/results/<host>.json`, writes
+`stateless/results/NOTE.md`, and reports the first differing value for a
+connected host with a mismatch. It exits zero only when all four reports show
+a connection and a return value equal to the fixture. Use `--results-dir DIR`
+to point the collector and diff at a separate results directory.

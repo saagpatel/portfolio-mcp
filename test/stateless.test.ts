@@ -1,0 +1,427 @@
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath, URL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import fixture from "../stateless/fixture.json";
+
+const scripts = fileURLToPath(new URL("../stateless/", import.meta.url));
+const version = "2026-07-28";
+const serverInfo = {
+	"io.modelcontextprotocol/serverInfo": {
+		name: "portfolio-mcp-stateless-fixture",
+		version: "0.1.0",
+	},
+};
+const meta = {
+	"io.modelcontextprotocol/protocolVersion": version,
+	"io.modelcontextprotocol/clientCapabilities": {},
+};
+
+function rpc(method: string, params: Record<string, unknown> = {}) {
+	return { jsonrpc: "2.0", id: 1, method, params: { _meta: meta, ...params } };
+}
+
+function post(url: string, body: object, headers: Record<string, string> = {}) {
+	return fetch(url, {
+		method: "POST",
+		headers: {
+			"Content-Type": "application/json",
+			"MCP-Protocol-Version": version,
+			...headers,
+		},
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(2_000),
+	});
+}
+
+function run(script: string, ...args: string[]) {
+	const result = spawnSync(process.execPath, [join(scripts, script), ...args], {
+		encoding: "utf8",
+		timeout: 2_500,
+	});
+	if (result.error) throw result.error;
+	return result;
+}
+
+async function start(log: string, ...args: string[]) {
+	const child = spawn(
+		process.execPath,
+		[join(scripts, "server.mjs"), "--port", "0", "--log", log, ...args],
+		{ stdio: ["ignore", "pipe", "pipe"] },
+	);
+	const closed = once(child, "close");
+	let errors = "";
+	child.stderr.setEncoding("utf8").on("data", (data: string) => {
+		errors += data;
+	});
+	const lines = createInterface({ input: child.stdout });
+	const stop = async () => {
+		child.kill();
+		await closed;
+	};
+	try {
+		const line = await Promise.race([
+			once(lines, "line", { signal: AbortSignal.timeout(2_000) }).then(
+				([line]) => (typeof line === "string" ? line : undefined),
+			),
+			closed.then(() => {
+				throw new Error(`Fixture server exited before listening\n${errors}`);
+			}),
+		]);
+		const port = /^listening (\d+)$/.exec(line ?? "")?.[1];
+		if (!port) throw new Error(`Unexpected fixture server startup: ${line}`);
+		return { url: `http://127.0.0.1:${port}/mcp`, stop };
+	} catch (error) {
+		await stop();
+		throw error;
+	} finally {
+		lines.close();
+	}
+}
+
+async function errorCode(response: Response, status: number, code: number) {
+	expect(response.status).toBe(status);
+	expect(response.headers.get("Content-Type")).toBe("application/json");
+	const body = await response.json();
+	expect(body).toMatchObject({ jsonrpc: "2.0", error: { code } });
+	return body;
+}
+
+async function logEntries(log: string) {
+	return (await readFile(log, "utf8"))
+		.trim()
+		.split("\n")
+		.map((line) => JSON.parse(line));
+}
+
+describe("stateless fixture HTTP", () => {
+	let directory: string;
+	let log: string;
+	let server: Awaited<ReturnType<typeof start>> | undefined;
+	const url = () => {
+		if (!server) throw new Error("Fixture server is unavailable");
+		return server.url;
+	};
+
+	beforeAll(async () => {
+		directory = await mkdtemp(join(tmpdir(), "stateless-http-"));
+		log = join(directory, "server.jsonl");
+		server = await start(log);
+	});
+	afterAll(async () => {
+		await server?.stop();
+		if (directory) await rm(directory, { recursive: true, force: true });
+	});
+
+	it("discovers, lists, and calls the fixture through the scripted client", async () => {
+		const client = run("client.mjs", "--url", url());
+		expect(client.status, client.stderr).toBe(0);
+		expect(JSON.parse(client.stdout)).toEqual(fixture);
+		const entries = await logEntries(log);
+		expect(entries.map((entry) => entry.rpcMethod)).toEqual([
+			"server/discover",
+			"tools/list",
+			"tools/call",
+		]);
+		expect(entries[2]).toMatchObject({
+			method: "POST",
+			metaPresent: true,
+			metaComplete: true,
+			protocolVersion: version,
+			clientInfo: { name: "portfolio-mcp-stateless-client", version: "0.1.0" },
+			headers: {
+				"MCP-Protocol-Version": version,
+				"Mcp-Method": "tools/call",
+				"Mcp-Name": "fixture_ping",
+				"Mcp-Session-Id": false,
+			},
+			status: 200,
+		});
+		expect(entries[2].result).toEqual({
+			resultType: "complete",
+			structuredContent: fixture,
+			content: [{ type: "text", text: JSON.stringify(fixture) }],
+			isError: false,
+			_meta: serverInfo,
+		});
+	});
+
+	it("returns the discovery contract and an argument-free tool schema", async () => {
+		const discovery = await post(url(), rpc("server/discover"));
+		expect(discovery.status).toBe(200);
+		expect(discovery.headers.get("Content-Type")).toBe("application/json");
+		expect(await discovery.json()).toEqual({
+			jsonrpc: "2.0",
+			id: 1,
+			result: {
+				resultType: "complete",
+				supportedVersions: [version],
+				capabilities: { tools: {} },
+				_meta: serverInfo,
+				ttlMs: 3_600_000,
+				cacheScope: "public",
+			},
+		});
+		const listing = await post(url(), rpc("tools/list"));
+		expect(listing.status).toBe(200);
+		expect(await listing.json()).toMatchObject({
+			result: {
+				resultType: "complete",
+				tools: [
+					{
+						name: "fixture_ping",
+						description: expect.any(String),
+						inputSchema: { type: "object", additionalProperties: false },
+					},
+				],
+				ttlMs: 3_600_000,
+				cacheScope: "public",
+				_meta: serverInfo,
+			},
+		});
+		await errorCode(
+			await post(
+				url(),
+				rpc("tools/call", { name: "fixture_ping", arguments: { extra: 1 } }),
+			),
+			400,
+			-32602,
+		);
+	});
+
+	it("validates metadata, the protocol header, and version support", async () => {
+		await errorCode(
+			await post(url(), rpc("tools/list", { _meta: undefined })),
+			400,
+			-32602,
+		);
+		await errorCode(
+			await post(
+				url(),
+				rpc("tools/list", {
+					_meta: { ...meta, "io.modelcontextprotocol/clientCapabilities": [] },
+				}),
+			),
+			400,
+			-32602,
+		);
+		const requested = "2025-06-18";
+		await errorCode(
+			await post(url(), rpc("tools/list"), {
+				"MCP-Protocol-Version": requested,
+			}),
+			400,
+			-32020,
+		);
+		const missingHeader = await fetch(url(), {
+			method: "POST",
+			body: JSON.stringify(rpc("tools/list")),
+			signal: AbortSignal.timeout(2_000),
+		});
+		await errorCode(missingHeader, 400, -32020);
+		const unsupported = await errorCode(
+			await post(
+				url(),
+				rpc("tools/list", {
+					_meta: {
+						...meta,
+						"io.modelcontextprotocol/protocolVersion": requested,
+					},
+				}),
+				{ "MCP-Protocol-Version": requested },
+			),
+			400,
+			-32022,
+		);
+		expect(unsupported).toMatchObject({
+			error: { data: { supported: [version], requested } },
+		});
+	});
+
+	it("rejects and records a legacy initialize without logging credential headers", async () => {
+		const reply = await errorCode(
+			await post(
+				url(),
+				rpc("initialize", { _meta: undefined, protocolVersion: "2025-06-18" }),
+				{
+					Authorization: "Bearer private-token",
+					Cookie: "private-cookie",
+				},
+			),
+			400,
+			-32022,
+		);
+		expect(reply).toMatchObject({ error: { data: { supported: [version] } } });
+		const last = (await logEntries(log)).at(-1);
+		expect(last).toMatchObject({
+			rpcMethod: "initialize",
+			metaPresent: false,
+			metaComplete: false,
+			status: 400,
+			errorCode: -32022,
+		});
+		expect(JSON.stringify(last)).not.toMatch(/private-token|private-cookie/);
+	});
+
+	it("rejects a session header by default and ignores it when allowed", async () => {
+		const header = { "Mcp-Session-Id": "private-session-id" };
+		await errorCode(await post(url(), rpc("tools/list"), header), 400, -32602);
+		const last = (await logEntries(log)).at(-1);
+		expect(last).toMatchObject({ headers: { "Mcp-Session-Id": true } });
+		expect(JSON.stringify(last)).not.toContain(header["Mcp-Session-Id"]);
+		const allowed = await start(
+			join(directory, "allowed.jsonl"),
+			"--allow-session-header",
+		);
+		try {
+			const reply = await post(allowed.url, rpc("tools/list"), header);
+			expect(reply.status).toBe(200);
+			expect(reply.headers.has("Mcp-Session-Id")).toBe(false);
+		} finally {
+			await allowed.stop();
+		}
+	});
+
+	it("rejects other HTTP methods, unknown RPC methods, and invalid Origins", async () => {
+		for (const method of ["GET", "DELETE"]) {
+			expect(
+				(await fetch(url(), { method, signal: AbortSignal.timeout(2_000) }))
+					.status,
+			).toBe(405);
+		}
+		await errorCode(await post(url(), rpc("unknown")), 404, -32601);
+		const request = rpc("tools/list");
+		expect((await post(url(), request, { Origin: "null" })).status).toBe(403);
+		expect(
+			(await post(url(), request, { Origin: new URL(url()).origin })).status,
+		).toBe(200);
+	});
+
+	it("acknowledges valid notifications without a response body", async () => {
+		const response = await post(url(), {
+			...rpc("notifications/test"),
+			id: undefined,
+		});
+		expect(response.status).toBe(202);
+		expect(await response.text()).toBe("");
+	});
+});
+
+describe("stateless host reports", () => {
+	let directory: string;
+	beforeAll(async () => {
+		directory = await mkdtemp(join(tmpdir(), "stateless-reports-"));
+	});
+	afterAll(async () => {
+		if (directory) await rm(directory, { recursive: true, force: true });
+	});
+
+	it("generates isolated host configs and collects the marked host object with its log", async () => {
+		const port = "12345";
+		const url = `http://127.0.0.1:${port}/mcp`;
+		const configs = join(directory, "configs");
+		const generated = run(
+			"hosts/make-configs.mjs",
+			"--port",
+			port,
+			"--out",
+			configs,
+		);
+		expect(generated.status, generated.stderr).toBe(0);
+		for (const file of [
+			"claude-code/mcp.json",
+			"codex/fixture.toml",
+			"cursor/.cursor/mcp.json",
+			"antigravity/mcp_config.json",
+		]) {
+			expect(await readFile(join(configs, file), "utf8")).toContain(url);
+		}
+		const stdout = join(directory, "stdout.txt");
+		const log = join(directory, "server.jsonl");
+		const results = join(directory, "collected");
+		const serverEntry = {
+			rpcMethod: "tools/call",
+			status: 200,
+			result: { isError: false, structuredContent: fixture },
+		};
+		const returned = { ...fixture, answer: 7 };
+		await writeFile(
+			stdout,
+			`<<<RESULT\n${JSON.stringify(returned)}\nRESULT>>>\n`,
+		);
+		await writeFile(log, `${JSON.stringify(serverEntry)}\n`);
+		const report = run(
+			"hosts/collect.mjs",
+			"--host",
+			"codex",
+			"--stdout",
+			stdout,
+			"--log",
+			log,
+			"--results-dir",
+			results,
+		);
+		expect(report.status, report.stderr).toBe(0);
+		expect(
+			JSON.parse(await readFile(join(results, "codex.json"), "utf8")),
+		).toEqual({
+			host: "codex",
+			connected: true,
+			returned,
+			server_log: [serverEntry],
+			error: null,
+		});
+	});
+
+	it("exits zero only when all hosts match and notes refused or legacy hosts", async () => {
+		const writeReport = (host: string, evidence: object = {}) =>
+			writeFile(
+				join(directory, `${host}.json`),
+				JSON.stringify({
+					host,
+					connected: true,
+					returned: fixture,
+					server_log: [],
+					error: null,
+					...evidence,
+				}),
+			);
+		for (const host of ["claude-code", "codex", "cursor", "antigravity"])
+			await writeReport(host);
+		const diff = () => run("diff.mjs", "--results-dir", directory);
+		const match = diff();
+		expect(match.status, match.stderr).toBe(0);
+		expect(match.stdout.match(/: match /g)).toHaveLength(4);
+
+		await writeReport("cursor", {
+			returned: { ...fixture, items: ["alpha", "gamma", "beta"] },
+		});
+		const mismatch = diff();
+		expect(mismatch.status, mismatch.stderr).toBe(1);
+		expect(mismatch.stdout).toContain(
+			'cursor: mismatch: $["items"][1] expected "beta", got "gamma"',
+		);
+
+		await writeReport("cursor");
+		await writeReport("antigravity", {
+			connected: false,
+			returned: null,
+			server_log: [
+				{ rpcMethod: "initialize", headers: { "Mcp-Session-Id": true } },
+			],
+			error: "Legacy handshake refused",
+		});
+		const refused = diff();
+		expect(refused.status, refused.stderr).toBe(1);
+		expect(refused.stdout).toContain(
+			"antigravity: could-not-connect: Legacy handshake refused (initialize: yes; session header: yes)",
+		);
+		expect(await readFile(join(directory, "NOTE.md"), "utf8")).toContain(
+			"- antigravity: could-not-connect",
+		);
+	});
+});
