@@ -1,0 +1,9 @@
+{
+  "runId": "observed-2026-12-06",
+  "reportSha256": {
+    "claude-code": "219076befb7a69926230bde38550f400b14d485e7e6fb63d7d8306e2a620732d",
+    "codex": "c58afa7a3a1f19e8242511042c890e3a67a191c9aa80d696a3341be90bee18ae",
+    "cursor": "5f958c5470d2e2db625ebe42461f81fdc8c84a64841f34febee34a4f494e6028",
+    "antigravity": "53477fa37241944021dfe0fdf9e289b1253c7e3c8b3ce3644a778e0a2ed6adde"
+  }
+}
