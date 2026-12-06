@@ -1,6 +1,7 @@
 import { appendFileSync, openSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { parseArgs } from "node:util";
+import { decodeMcpName } from "./fixture-call.mjs";
 
 const protocolVersion = "2026-07-28";
 const versionKey = "io.modelcontextprotocol/protocolVersion";
@@ -67,6 +68,7 @@ const server = createServer(async (request, response) => {
 		protocolVersion: null,
 		clientInfo: null,
 		headers: {
+			Accept: headers.accept ?? null,
 			"MCP-Protocol-Version": headers["mcp-protocol-version"] ?? null,
 			"Mcp-Method": headers["mcp-method"] ?? null,
 			"Mcp-Name": headers["mcp-name"] ?? null,
@@ -121,7 +123,9 @@ const server = createServer(async (request, response) => {
 		!isObject(rpc) ||
 		rpc.jsonrpc !== "2.0" ||
 		typeof rpc.method !== "string" ||
-		(rpc.id != null && typeof rpc.id !== "string" && typeof rpc.id !== "number")
+		(Object.hasOwn(rpc, "id") &&
+			typeof rpc.id !== "string" &&
+			!Number.isInteger(rpc.id))
 	) {
 		return error(400, -32600, "Invalid JSON-RPC request");
 	}
@@ -140,6 +144,15 @@ const server = createServer(async (request, response) => {
 			name: stringOrNull(clientInfo.name),
 			version: stringOrNull(clientInfo.version),
 		};
+	}
+	const toolName = rpc.params?.name;
+	if (
+		entry.headers["Mcp-Method"] !== rpc.method ||
+		(rpc.method === "tools/call" &&
+			(typeof toolName !== "string" ||
+				decodeMcpName(entry.headers["Mcp-Name"]) !== toolName))
+	) {
+		return error(400, -32020, "HeaderMismatch");
 	}
 	if (rpc.method === "initialize") {
 		return unsupported(
@@ -175,7 +188,7 @@ const server = createServer(async (request, response) => {
 		case "tools/call": {
 			const args = rpc.params.arguments;
 			if (
-				rpc.params.name !== tool.name ||
+				toolName !== tool.name ||
 				(args !== undefined &&
 					(!isObject(args) || Object.keys(args).length > 0))
 			) {

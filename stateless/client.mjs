@@ -13,10 +13,13 @@ async function rpc(method, params = {}) {
 	const response = await fetch(values.url, {
 		method: "POST",
 		headers: {
+			Accept: "application/json, text/event-stream",
 			"Content-Type": "application/json",
 			"MCP-Protocol-Version": version,
 			"Mcp-Method": method,
-			...(method === "tools/call" && { "Mcp-Name": tool }),
+			...(method === "tools/call" && {
+				"Mcp-Name": encodeURIComponent(params.name),
+			}),
 		},
 		body: JSON.stringify({
 			jsonrpc: "2.0",

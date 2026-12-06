@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
+import { hasSuccessfulFixturePing } from "./fixture-call.mjs";
 
 const hosts = ["claude-code", "codex", "cursor", "antigravity"];
 const fixture = JSON.parse(
@@ -85,8 +86,12 @@ for (const host of hosts) {
 	const evidence = report.server_log
 		? `initialize: ${initialized ? "yes" : "no"}; session header: ${sessionHeader ? "yes" : "no"}`
 		: "initialize: unknown; session header: unknown";
-	const reason = report.error?.replace(/\s+/g, " ").trim();
-	const connected = report.connected === true;
+	const connected =
+		report.connected === true && hasSuccessfulFixturePing(report.server_log);
+	const reason =
+		report.connected === true && !connected
+			? "No successful fixture_ping response in server_log"
+			: report.error?.replace(/\s+/g, " ").trim();
 	const matched = connected && isDeepStrictEqual(fixture, report.returned);
 	let outcome;
 	if (matched) {
@@ -98,7 +103,7 @@ for (const host of hosts) {
 	}
 	const line = `${host}: ${outcome} (${evidence})`;
 	console.log(line);
-	if (!connected || initialized) notes.push(`- ${line}`);
+	if (!matched || initialized) notes.push(`- ${line}`);
 	allMatch &&= matched;
 }
 if (notes.length === 2) {

@@ -25,14 +25,32 @@ function rpc(method: string, params: Record<string, unknown> = {}) {
 	return { jsonrpc: "2.0", id: 1, method, params: { _meta: meta, ...params } };
 }
 
-function post(url: string, body: object, headers: Record<string, string> = {}) {
+function post(
+	url: string,
+	body: {
+		jsonrpc: string;
+		id?: unknown;
+		method: string;
+		params: Record<string, unknown>;
+	},
+	overrides: Record<string, string | undefined> = {},
+) {
+	const headers = new Headers({
+		Accept: "application/json, text/event-stream",
+		"Content-Type": "application/json",
+		"MCP-Protocol-Version": version,
+		"Mcp-Method": body.method,
+	});
+	if (body.method === "tools/call" && typeof body.params.name === "string") {
+		headers.set("Mcp-Name", encodeURIComponent(body.params.name));
+	}
+	for (const [name, value] of Object.entries(overrides)) {
+		if (value === undefined) headers.delete(name);
+		else headers.set(name, value);
+	}
 	return fetch(url, {
 		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			"MCP-Protocol-Version": version,
-			...headers,
-		},
+		headers,
 		body: JSON.stringify(body),
 		signal: AbortSignal.timeout(2_000),
 	});
@@ -127,6 +145,9 @@ describe("stateless fixture HTTP", () => {
 			"tools/list",
 			"tools/call",
 		]);
+		for (const entry of entries) {
+			expect(entry.headers.Accept).toBe("application/json, text/event-stream");
+		}
 		expect(entries[2]).toMatchObject({
 			method: "POST",
 			metaPresent: true,
@@ -217,12 +238,13 @@ describe("stateless fixture HTTP", () => {
 			400,
 			-32020,
 		);
-		const missingHeader = await fetch(url(), {
-			method: "POST",
-			body: JSON.stringify(rpc("tools/list")),
-			signal: AbortSignal.timeout(2_000),
-		});
-		await errorCode(missingHeader, 400, -32020);
+		await errorCode(
+			await post(url(), rpc("tools/list"), {
+				"MCP-Protocol-Version": undefined,
+			}),
+			400,
+			-32020,
+		);
 		const unsupported = await errorCode(
 			await post(
 				url(),
@@ -240,6 +262,67 @@ describe("stateless fixture HTTP", () => {
 		expect(unsupported).toMatchObject({
 			error: { data: { supported: [version], requested } },
 		});
+	});
+
+	it.each([
+		["missing", undefined],
+		["mismatched", "tools/call"],
+	])(
+		"rejects a %s Mcp-Method on requests and notifications",
+		async (_, value) => {
+			const headers = { "Mcp-Method": value };
+			await errorCode(
+				await post(url(), rpc("tools/list"), headers),
+				400,
+				-32020,
+			);
+			await errorCode(
+				await post(
+					url(),
+					{ ...rpc("notifications/test"), id: undefined },
+					headers,
+				),
+				400,
+				-32020,
+			);
+		},
+	);
+
+	it.each([
+		["missing", undefined],
+		["mismatched", "other_tool"],
+		["malformed", "fixture%ZZping"],
+	])("rejects a %s Mcp-Name for tools/call", async (_, value) => {
+		await errorCode(
+			await post(url(), rpc("tools/call", { name: "fixture_ping" }), {
+				"Mcp-Name": value,
+			}),
+			400,
+			-32020,
+		);
+	});
+
+	it("decodes a percent-encoded Mcp-Name before comparing it", async () => {
+		const response = await post(
+			url(),
+			rpc("tools/call", { name: "fixture_ping" }),
+			{
+				"Mcp-Name": "fixture%5Fping",
+			},
+		);
+		expect(response.status).toBe(200);
+		expect(await response.json()).toMatchObject({
+			result: { structuredContent: fixture },
+		});
+	});
+
+	it.each([null, 1.5])("rejects the invalid request id %s", async (id) => {
+		const reply = await errorCode(
+			await post(url(), { ...rpc("tools/list"), id }),
+			400,
+			-32600,
+		);
+		expect(reply).toMatchObject({ id: null });
 	});
 
 	it("rejects and records a legacy initialize without logging credential headers", async () => {
@@ -313,6 +396,28 @@ describe("stateless fixture HTTP", () => {
 
 describe("stateless host reports", () => {
 	let directory: string;
+	const hosts = ["claude-code", "codex", "cursor", "antigravity"];
+	const serverEntry = {
+		rpcMethod: "tools/call",
+		headers: { "Mcp-Name": "fixture_ping" },
+		status: 200,
+		result: { isError: false, structuredContent: fixture },
+	};
+	const writeReport = (host: string, overrides: object = {}) =>
+		writeFile(
+			join(directory, `${host}.json`),
+			JSON.stringify({
+				host,
+				connected: true,
+				returned: fixture,
+				server_log: [serverEntry],
+				error: null,
+				...overrides,
+			}),
+		);
+	const diff = () => run("diff.mjs", "--results-dir", directory);
+	const readNote = () => readFile(join(directory, "NOTE.md"), "utf8");
+
 	beforeAll(async () => {
 		directory = await mkdtemp(join(tmpdir(), "stateless-reports-"));
 	});
@@ -343,11 +448,6 @@ describe("stateless host reports", () => {
 		const stdout = join(directory, "stdout.txt");
 		const log = join(directory, "server.jsonl");
 		const results = join(directory, "collected");
-		const serverEntry = {
-			rpcMethod: "tools/call",
-			status: 200,
-			result: { isError: false, structuredContent: fixture },
-		};
 		const returned = { ...fixture, answer: 7 };
 		await writeFile(
 			stdout,
@@ -378,21 +478,7 @@ describe("stateless host reports", () => {
 	});
 
 	it("exits zero only when all hosts match and notes refused or legacy hosts", async () => {
-		const writeReport = (host: string, evidence: object = {}) =>
-			writeFile(
-				join(directory, `${host}.json`),
-				JSON.stringify({
-					host,
-					connected: true,
-					returned: fixture,
-					server_log: [],
-					error: null,
-					...evidence,
-				}),
-			);
-		for (const host of ["claude-code", "codex", "cursor", "antigravity"])
-			await writeReport(host);
-		const diff = () => run("diff.mjs", "--results-dir", directory);
+		for (const host of hosts) await writeReport(host);
 		const match = diff();
 		expect(match.status, match.stderr).toBe(0);
 		expect(match.stdout.match(/: match /g)).toHaveLength(4);
@@ -400,13 +486,20 @@ describe("stateless host reports", () => {
 		await writeReport("cursor", {
 			returned: { ...fixture, items: ["alpha", "gamma", "beta"] },
 		});
+		await writeReport("codex", { returned: { ...fixture, answer: 7 } });
 		const mismatch = diff();
 		expect(mismatch.status, mismatch.stderr).toBe(1);
-		expect(mismatch.stdout).toContain(
+		const note = await readNote();
+		for (const line of [
 			'cursor: mismatch: $["items"][1] expected "beta", got "gamma"',
-		);
+			'codex: mismatch: $["answer"] expected 42, got 7',
+		]) {
+			expect(mismatch.stdout).toContain(line);
+			expect(note).toContain(`- ${line}`);
+		}
 
 		await writeReport("cursor");
+		await writeReport("codex");
 		await writeReport("antigravity", {
 			connected: false,
 			returned: null,
@@ -420,8 +513,30 @@ describe("stateless host reports", () => {
 		expect(refused.stdout).toContain(
 			"antigravity: could-not-connect: Legacy handshake refused (initialize: yes; session header: yes)",
 		);
-		expect(await readFile(join(directory, "NOTE.md"), "utf8")).toContain(
-			"- antigravity: could-not-connect",
-		);
+		expect(await readNote()).toContain("- antigravity: could-not-connect");
+	});
+
+	it("rejects connection claims with missing or contradictory server evidence", async () => {
+		await writeReport("claude-code", { server_log: [] });
+		await writeReport("codex", {
+			server_log: [{ ...serverEntry, headers: { "Mcp-Name": "other_tool" } }],
+		});
+		await writeReport("cursor", {
+			server_log: [
+				{ ...serverEntry, status: 400 },
+				{ ...serverEntry, errorCode: -32020 },
+			],
+		});
+		await writeReport("antigravity", {
+			server_log: [{ ...serverEntry, result: undefined }],
+		});
+		const unsupported = diff();
+		expect(unsupported.status, unsupported.stderr).toBe(1);
+		const note = await readNote();
+		for (const host of hosts) {
+			const line = `${host}: could-not-connect: No successful fixture_ping response in server_log`;
+			expect(unsupported.stdout).toContain(line);
+			expect(note).toContain(`- ${line}`);
+		}
 	});
 });

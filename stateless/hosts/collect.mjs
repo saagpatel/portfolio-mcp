@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { hasSuccessfulFixturePing } from "../fixture-call.mjs";
 
 const { values } = parseArgs({
 	options: {
@@ -52,12 +53,7 @@ const serverLog = readFileSync(log, "utf8")
 	.split("\n")
 	.filter((line) => line.trim())
 	.map((line) => JSON.parse(line));
-const connected = serverLog.some(
-	(entry) =>
-		entry.rpcMethod === "tools/call" &&
-		entry.status === 200 &&
-		entry.result?.isError === false,
-);
+const connected = hasSuccessfulFixturePing(serverLog);
 const output = readFileSync(stdout, "utf8");
 let returned = null;
 let outputError = null;
