@@ -1,6 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { hasSuccessfulFixturePing } from "../fixture-call.mjs";
 
@@ -10,21 +9,27 @@ const { values } = parseArgs({
 		stdout: { type: "string" },
 		log: { type: "string" },
 		error: { type: "string" },
-		"results-dir": {
-			type: "string",
-			default: fileURLToPath(new URL("../results/", import.meta.url)),
-		},
+		"run-dir": { type: "string" },
 	},
 });
-const { host, stdout, log, error, "results-dir": resultsDir } = values;
+const { host, stdout, log, error, "run-dir": runDir } = values;
 if (
 	!["claude-code", "codex", "cursor", "antigravity"].includes(host) ||
 	!stdout ||
-	!log
+	!log ||
+	!runDir
 ) {
 	throw new Error(
-		"Usage: node stateless/hosts/collect.mjs --host <host> --stdout <file> --log <file> [--error <reason>] [--results-dir <dir>]",
+		"Usage: node stateless/hosts/collect.mjs --run-dir <dir> --host <host> --stdout <file> --log <file> [--error <reason>]",
 	);
+}
+const run = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
+if (
+	typeof run?.runId !== "string" ||
+	!run.runId ||
+	run.reportSha256 !== undefined
+) {
+	throw new Error("run.json must contain a live run ID");
 }
 
 function readReturn(output) {
@@ -71,13 +76,13 @@ const connectionError = last
 	: "No HTTP requests reached the fixture";
 const report = {
 	host,
+	runId: run.runId,
 	connected,
 	returned,
 	server_log: serverLog,
 	error: error ?? (connected ? outputError : connectionError),
 };
-mkdirSync(resultsDir, { recursive: true });
 writeFileSync(
-	join(resultsDir, `${host}.json`),
+	join(runDir, `${host}.json`),
 	`${JSON.stringify(report, null, 2)}\n`,
 );

@@ -32,9 +32,12 @@ session header value and the Authorization and Cookie headers. The accepted
 Origin, when supplied, is the listening address and port, `http://127.0.0.1:<port>`.
 
 `Mcp-Method` must match the JSON-RPC method for requests and notifications.
-For `tools/call`, `Mcp-Name` must match `params.name` after percent-decoding.
+For `tools/call`, `Mcp-Name` must match `params.name`. Both headers are
+compared literally unless the value uses the `=?base64?<b64>?=` form, which
+the fixture decodes as UTF-8 before comparing.
 A missing or mismatched header returns HTTP 400 with JSON-RPC `-32020`.
 A request ID must be a string or an integer. Omitting `id` sends a notification.
+Bodies larger than 64 KiB receive HTTP 413 with a JSON-RPC error.
 
 The experiment rejects `initialize`. It also defaults to
 `--reject-session-header` and sends HTTP 400 for a request carrying
@@ -45,15 +48,18 @@ Follow the [host run instructions](hosts/README.md) to collect the four real
 host reports. Then run the diff.
 
 ```sh
-node stateless/diff.mjs
+node stateless/diff.mjs --run-dir "$run_dir"
 ```
 
-The diff reads `stateless/results/<host>.json`, writes
-`stateless/results/NOTE.md`, and records each connected host's first differing
-value there if its return value differs from the fixture. It exits zero only
-when all four reports claim a connection, contain a successful `fixture_ping`
-response in their server logs, and return a value equal to the fixture. Use
-`--results-dir DIR` to point the collector and diff at a separate results directory.
+The diff reads `<host>.json` and writes `NOTE.md` in the supplied run directory.
+It exits zero only when all four reports belong to the run, claim a connection,
+contain a successful `fixture_ping` response in their server logs, and return
+a value equal to the fixture. The note records failures and each connected
+host's first differing value when its return value differs from the fixture.
+
+To replay either observed run below, pass its directory as `--run-dir`. The
+archived `run.json` manifests use SHA-256 checksums to identify the original
+reports, which predate run IDs.
 
 ## Observed on 2026-12-06
 

@@ -1,25 +1,34 @@
 # Run the four host checks
 
-Use one fixture process and a fresh log for each host so a request can be
-attributed even if it has no client metadata. Use a shell at the repository
-root and a second terminal for the host invocation. The commands below show
-the setup for Claude Code. Repeat it with `host` set to `codex`, `cursor`, or
-`antigravity` for the other runs.
+Create one fresh run directory for the four host checks. Keep its path and
+use it in each terminal for this run.
 
 ```sh
 root="$PWD"
-host=claude-code
 mkdir -p "$root/stateless/results"
-run="$(mktemp -d "$root/stateless/results/$host.XXXXXXXX")"
-printf '%s\n' "$run"
+run_dir="$(mktemp -d "$root/stateless/results/run.XXXXXXXX")"
+node -p 'JSON.stringify({runId: require("node:crypto").randomUUID()})' >"$run_dir/run.json"
+printf '%s\n' "$run_dir"
+```
+
+Use one fixture process and a fresh log per host so a request can be
+attributed even if it has no client metadata. From the repository root,
+repeat this setup with `host` set to `claude-code`, `codex`, `cursor`, or
+`antigravity`.
+
+```sh
+host=claude-code
+run="$run_dir/$host"
+mkdir "$run"
 node stateless/server.mjs --port 0 --log "$run/server.jsonl" --reject-session-header
 ```
 
-In the host terminal, set `root` to the repository root, `run` to the
-directory printed above, and `port` to the number after `listening`. Generate
-the per-invocation configs and read the shared prompt.
+In the host terminal, set `root`, `run_dir`, and `host` to the same values
+and `port` to the number after `listening`. Generate the per-invocation
+configs and read the shared prompt.
 
 ```sh
+run="$run_dir/$host"
 node "$root/stateless/hosts/make-configs.mjs" --port "$port" --out "$run/configs"
 prompt="$(cat "$root/stateless/hosts/prompt.txt")"
 ```
@@ -70,17 +79,25 @@ Wait for the host command to exit, then stop its fixture process in the server
 terminal. Use the corresponding `host` value in the host terminal.
 
 ```sh
-node "$root/stateless/hosts/collect.mjs" --host "$host" \
+node "$root/stateless/hosts/collect.mjs" --run-dir "$run_dir" --host "$host" \
   --stdout "$run/stdout.txt" --log "$run/server.jsonl"
 ```
 
 Use `--error "reason"` to attach a specific failure such as an unsupported
 configuration or host CLI error. If the host could not be launched, create an
-empty `stdout.txt` and supply the reason. The collector treats a successful
+empty `stdout.txt` and supply the reason. If the fixture could not start,
+create an empty `server.jsonl` too. The collector treats a successful
 tool response in that run's server log as a connection. It takes the return
 value from the JSON object between the single pair of `<<<RESULT` and
 `RESULT>>>` markers in host stdout. Keep the raw stdout, stderr, and server
 log for diagnosis.
 
-Once the four reports are collected, run `node stateless/diff.mjs` from the
-repository root.
+The collector writes `<host>.json` in `$run_dir` with the ID from `run.json`.
+After collecting the reports, run the diff from the repository root.
+
+```sh
+node stateless/diff.mjs --run-dir "$run_dir"
+```
+
+The diff writes `NOTE.md` there and fails if a host report is missing or has
+a different run ID.

@@ -1,6 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { hash } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { hasSuccessfulFixturePing } from "./fixture-call.mjs";
 
@@ -9,19 +9,24 @@ const fixture = JSON.parse(
 	readFileSync(new URL("fixture.json", import.meta.url), "utf8"),
 );
 const { values } = parseArgs({
-	options: {
-		"results-dir": {
-			type: "string",
-			default: fileURLToPath(new URL("results/", import.meta.url)),
-		},
-	},
+	options: { "run-dir": { type: "string" } },
 });
-const resultsDir = values["results-dir"];
+const runDir = values["run-dir"];
+if (!runDir) throw new Error("Usage: node stateless/diff.mjs --run-dir <dir>");
+let run;
+try {
+	const metadata = JSON.parse(readFileSync(join(runDir, "run.json"), "utf8"));
+	if (typeof metadata?.runId === "string" && metadata.runId) run = metadata;
+} catch (error) {
+	if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;
+}
 
 function readReport(host) {
+	let contents;
 	let report;
 	try {
-		report = JSON.parse(readFileSync(join(resultsDir, `${host}.json`), "utf8"));
+		contents = readFileSync(join(runDir, `${host}.json`));
+		report = JSON.parse(contents.toString("utf8"));
 	} catch (error) {
 		return {
 			error:
@@ -41,6 +46,13 @@ function readReport(host) {
 	) {
 		return { error: "Result file does not match the host report schema" };
 	}
+	if (!run) return { error: "Missing or invalid run.json" };
+	// The archived reports predate run IDs. Their manifests pin the original bytes.
+	const belongsToRun =
+		run.reportSha256 === undefined
+			? report.runId === run.runId
+			: hash("sha256", contents) === run.reportSha256?.[host];
+	if (!belongsToRun) return { error: "Result file belongs to a different run" };
 	return report;
 }
 
@@ -111,6 +123,5 @@ if (notes.length === 2) {
 		"Every host connected. The collected logs contain no initialize calls.",
 	);
 }
-mkdirSync(resultsDir, { recursive: true });
-writeFileSync(join(resultsDir, "NOTE.md"), `${notes.join("\n")}\n`);
+writeFileSync(join(runDir, "NOTE.md"), `${notes.join("\n")}\n`);
 process.exitCode = allMatch ? 0 : 1;

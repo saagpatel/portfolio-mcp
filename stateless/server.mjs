@@ -1,8 +1,9 @@
 import { appendFileSync, openSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { parseArgs } from "node:util";
-import { decodeMcpName } from "./fixture-call.mjs";
+import { decodeMcpHeader } from "./fixture-call.mjs";
 
+const maxBodyBytes = 64 * 1024;
 const protocolVersion = "2026-07-28";
 const versionKey = "io.modelcontextprotocol/protocolVersion";
 const capabilitiesKey = "io.modelcontextprotocol/clientCapabilities";
@@ -114,8 +115,17 @@ const server = createServer(async (request, response) => {
 	let rpc;
 	try {
 		const chunks = [];
-		for await (const chunk of request) chunks.push(chunk);
-		rpc = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+		let bodyBytes = 0;
+		// Keep the socket open long enough to send the error when iteration ends early.
+		for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+			bodyBytes += chunk.length;
+			if (bodyBytes > maxBodyBytes) {
+				response.setHeader("Connection", "close");
+				return error(413, -32600, "Request body exceeds 64 KiB");
+			}
+			chunks.push(chunk);
+		}
+		rpc = JSON.parse(Buffer.concat(chunks, bodyBytes).toString("utf8"));
 	} catch {
 		return error(400, -32700, "Invalid JSON");
 	}
@@ -147,10 +157,10 @@ const server = createServer(async (request, response) => {
 	}
 	const toolName = rpc.params?.name;
 	if (
-		entry.headers["Mcp-Method"] !== rpc.method ||
+		decodeMcpHeader(entry.headers["Mcp-Method"]) !== rpc.method ||
 		(rpc.method === "tools/call" &&
 			(typeof toolName !== "string" ||
-				decodeMcpName(entry.headers["Mcp-Name"]) !== toolName))
+				decodeMcpHeader(entry.headers["Mcp-Name"]) !== toolName))
 	) {
 		return error(400, -32020, "HeaderMismatch");
 	}

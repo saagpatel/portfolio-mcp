@@ -18,7 +18,7 @@ async function rpc(method, params = {}) {
 			"MCP-Protocol-Version": version,
 			"Mcp-Method": method,
 			...(method === "tools/call" && {
-				"Mcp-Name": encodeURIComponent(params.name),
+				"Mcp-Name": params.name,
 			}),
 		},
 		body: JSON.stringify({
