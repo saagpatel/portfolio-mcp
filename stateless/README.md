@@ -47,3 +47,14 @@ The diff reads `stateless/results/<host>.json`, writes
 connected host with a mismatch. It exits zero only when all four reports show
 a connection and a return value equal to the fixture. Use `--results-dir DIR`
 to point the collector and diff at a separate results directory.
+
+## Observed on 2026-12-06
+
+`observed-2026-12-06/` holds one run of all four hosts against this fixture, with the reports, `NOTE.md` and the diff output:
+
+- **Claude Code:** connected statelessly with no `initialize` and no session header, and returned the fixture exactly.
+- **Cursor:** connected statelessly with no `initialize` and no session header, and returned the fixture exactly.
+- **Codex:** still sends the legacy `initialize` handshake. The stateless-only fixture rejects it (`-32022`), so Codex never listed the tool.
+- **Antigravity:** could not be pointed at a per-run server. Its CLI has no per-invocation or project-level MCP setting, and `agy mcp add` changes global settings, which this check leaves alone.
+
+So the diff exits 1: two of four hosts speak the stateless dialect today. A passing fixture says nothing about the live server in `src/`, which still speaks the older dialect.

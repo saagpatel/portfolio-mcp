@@ -1,0 +1,42 @@
+{
+  "host": "codex",
+  "connected": false,
+  "returned": null,
+  "server_log": [
+    {
+      "time": "2026-12-06T22:42:32.553Z",
+      "method": "POST",
+      "rpcMethod": "initialize",
+      "metaPresent": false,
+      "metaComplete": false,
+      "protocolVersion": null,
+      "clientInfo": null,
+      "headers": {
+        "MCP-Protocol-Version": null,
+        "Mcp-Method": null,
+        "Mcp-Name": null,
+        "Mcp-Session-Id": false
+      },
+      "status": 400,
+      "errorCode": -32022
+    },
+    {
+      "time": "2026-12-06T22:42:33.136Z",
+      "method": "POST",
+      "rpcMethod": "initialize",
+      "metaPresent": false,
+      "metaComplete": false,
+      "protocolVersion": null,
+      "clientInfo": null,
+      "headers": {
+        "MCP-Protocol-Version": null,
+        "Mcp-Method": null,
+        "Mcp-Name": null,
+        "Mcp-Session-Id": false
+      },
+      "status": 400,
+      "errorCode": -32022
+    }
+  ],
+  "error": "No successful fixture_ping response. Last request was initialize (HTTP 400, JSON-RPC -32022)."
+}
