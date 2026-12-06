@@ -65,3 +65,12 @@ response in their server logs, and return a value equal to the fixture. Use
 - **Antigravity:** could not be pointed at a per-run server. Its CLI has no per-invocation or project-level MCP setting, and `agy mcp add` changes global settings, which this check leaves alone.
 
 The diff exited 1 in that run, with two of four hosts matching the fixture. A passing fixture says nothing about the live server in `src/`, which still speaks the older dialect.
+
+## Observed again on 2026-12-06, stricter server
+
+`observed-2026-12-06-strict/` is a second run, made after the fixture began enforcing `Mcp-Method`, `Mcp-Name` and request-id rules:
+
+- **Claude Code:** still matched.
+- **Codex:** still opened with legacy `initialize`, which is now rejected on its headers (`-32020`).
+- **Cursor:** did not load the project-level server in two runs, so zero requests arrived. The first run that day did load it and matched, so Cursor's project MCP loading is inconsistent.
+- **Antigravity:** unchanged; it has no per-run configuration.

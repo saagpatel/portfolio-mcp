@@ -1,0 +1,7 @@
+{
+  "host": "cursor",
+  "connected": false,
+  "returned": null,
+  "server_log": [],
+  "error": "Cursor agent did not load the project-level .cursor/mcp.json server in this run (zero requests reached the fixture); in the first run on the same day it loaded it and matched"
+}
