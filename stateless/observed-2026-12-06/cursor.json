@@ -1,0 +1,62 @@
+{
+  "host": "cursor",
+  "connected": true,
+  "returned": {
+    "fixture": "portfolio-mcp-stateless",
+    "version": 1,
+    "answer": 42,
+    "items": [
+      "alpha",
+      "beta",
+      "gamma"
+    ]
+  },
+  "server_log": [
+    {
+      "time": "2026-12-06T22:44:03.974Z",
+      "method": "POST",
+      "rpcMethod": "tools/call",
+      "metaPresent": true,
+      "metaComplete": true,
+      "protocolVersion": "2026-07-28",
+      "clientInfo": {
+        "name": "cursor",
+        "version": "1.0.0"
+      },
+      "headers": {
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "fixture_ping",
+        "Mcp-Session-Id": false
+      },
+      "status": 200,
+      "result": {
+        "resultType": "complete",
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"fixture\":\"portfolio-mcp-stateless\",\"version\":1,\"answer\":42,\"items\":[\"alpha\",\"beta\",\"gamma\"]}"
+          }
+        ],
+        "structuredContent": {
+          "fixture": "portfolio-mcp-stateless",
+          "version": 1,
+          "answer": 42,
+          "items": [
+            "alpha",
+            "beta",
+            "gamma"
+          ]
+        },
+        "isError": false,
+        "_meta": {
+          "io.modelcontextprotocol/serverInfo": {
+            "name": "portfolio-mcp-stateless-fixture",
+            "version": "0.1.0"
+          }
+        }
+      }
+    }
+  ],
+  "error": null
+}

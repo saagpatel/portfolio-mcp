@@ -1,0 +1,6 @@
+{
+	"fixture": "portfolio-mcp-stateless",
+	"version": 1,
+	"answer": 42,
+	"items": ["alpha", "beta", "gamma"]
+}

@@ -12,6 +12,8 @@
 	},
 	"files": {
 		"includes": [
+			"stateless/**/*.mjs",
+			"stateless/fixture.json",
 			"src/**/*.ts",
 			"!src/corpus.generated.ts",
 			"!src/ui/app.generated.ts",

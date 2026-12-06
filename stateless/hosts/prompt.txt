@@ -1,0 +1,5 @@
+Call fixture_ping once with no arguments through the host's MCP integration. Print exactly the JSON object the tool returned, including its runId, between the markers below. Use structured content if the host exposes it, or the JSON text from the tool's content. Keep the keys, values, and array order exactly as returned. If the call fails, report the error without result markers.
+
+<<<RESULT
+<the tool's JSON object>
+RESULT>>>
