@@ -1,18 +1,36 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { describe, expect, it } from "vitest";
+import handler from "../src/index";
 
 type Message = {
 	id?: number;
 	result?: {
 		serverInfo?: { name?: string };
 		tools?: Array<{ name: string }>;
+		content?: Array<{ text: string }>;
+		structuredContent?: Record<string, unknown>;
 	};
 	error?: { code: number; message: string };
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
+}
+
+async function httpRpc(message: Record<string, unknown>): Promise<Message> {
+	const response = await handler.fetch(
+		new Request("http://localhost/mcp", {
+			method: "POST",
+			headers: {
+				"Content-Type": "application/json",
+				Accept: "application/json, text/event-stream",
+			},
+			body: JSON.stringify(message),
+		}),
+	);
+	expect(response.ok).toBe(true);
+	return (await response.json()) as Message;
 }
 
 describe("stdio MCP transport", () => {
@@ -126,6 +144,45 @@ describe("stdio MCP transport", () => {
 			const listed = await waitFor((message) => message.id === 2);
 			expect(listed.error).toBeUndefined();
 			expect(listed.result?.tools?.length).toBe(12);
+			const httpListed = await httpRpc({
+				jsonrpc: "2.0",
+				id: 2,
+				method: "tools/list",
+			});
+			expect(listed.result?.tools).toEqual(httpListed.result?.tools);
+
+			// Both transports must reject identifiers outside the public corpus.
+			const call = {
+				jsonrpc: "2.0",
+				id: 3,
+				method: "tools/call",
+				params: {
+					name: "get_repo_profile",
+					arguments: { repoId: "synthetic-private-profile" },
+				},
+			};
+			child.stdin.write(`${JSON.stringify(call)}\n`);
+			const stdioCall = await waitFor((message) => message.id === 3);
+			const httpCall = await httpRpc(call);
+			expect(stdioCall.error).toEqual(httpCall.error);
+			expect(stdioCall.result).toEqual(httpCall.result);
+			expect(JSON.stringify(stdioCall.result)).toContain("error");
+
+			// The same public profile remains accessible over both transports.
+			const publicCall = {
+				...call,
+				id: 4,
+				params: {
+					name: "get_repo_profile",
+					arguments: { repoId: "githubrepoauditor" },
+				},
+			};
+			child.stdin.write(`${JSON.stringify(publicCall)}\n`);
+			const stdioPublic = await waitFor((message) => message.id === 4);
+			const httpPublic = await httpRpc(publicCall);
+			expect(stdioPublic.error).toBeUndefined();
+			expect(stdioPublic.result).toEqual(httpPublic.result);
+			expect(JSON.stringify(stdioPublic.result)).toContain("githubrepoauditor");
 		} finally {
 			child.stdin.end();
 			if (child.exitCode === null) child.kill();
