@@ -6,6 +6,7 @@ import handler from "../src/index";
 type Message = {
 	id?: number;
 	result?: {
+		isError?: boolean;
 		serverInfo?: { name?: string };
 		tools?: Array<{ name: string }>;
 		content?: Array<{ text: string }>;
@@ -164,9 +165,14 @@ describe("stdio MCP transport", () => {
 			child.stdin.write(`${JSON.stringify(call)}\n`);
 			const stdioCall = await waitFor((message) => message.id === 3);
 			const httpCall = await httpRpc(call);
-			expect(stdioCall.error).toEqual(httpCall.error);
+			expect(stdioCall.error).toBeUndefined();
+			expect(httpCall.error).toBeUndefined();
 			expect(stdioCall.result).toEqual(httpCall.result);
-			expect(JSON.stringify(stdioCall.result)).toContain("error");
+			expect(stdioCall.result?.isError).toBe(true);
+			expect(JSON.parse(stdioCall.result?.content?.[0]?.text ?? "")).toEqual({
+				error:
+					'No repo profile with repo_id "synthetic-private-profile". Call list_repo_profiles to see available ids.',
+			});
 
 			// The same public profile remains accessible over both transports.
 			const publicCall = {
@@ -182,7 +188,11 @@ describe("stdio MCP transport", () => {
 			const httpPublic = await httpRpc(publicCall);
 			expect(stdioPublic.error).toBeUndefined();
 			expect(stdioPublic.result).toEqual(httpPublic.result);
-			expect(JSON.stringify(stdioPublic.result)).toContain("githubrepoauditor");
+			expect(httpPublic.error).toBeUndefined();
+			expect(stdioPublic.result?.isError).toBe(false);
+			const profile = JSON.parse(stdioPublic.result?.content?.[0]?.text ?? "");
+			expect(profile).toMatchObject({ repo_id: "githubrepoauditor" });
+			expect(profile).not.toHaveProperty("error");
 		} finally {
 			child.stdin.end();
 			if (child.exitCode === null) child.kill();
