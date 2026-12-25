@@ -4,7 +4,8 @@ name: Publish MCP package to npm
 # The npm trusted publisher must name this repository, this file name
 # (publish-npm.yml, case-sensitive) and the `npm` environment, and must allow
 # direct publishing with `npm publish`: a new one allows only staged publishing.
-# Push a tag named v<version> that matches package.json to release.
+# To release, push a tag named v<version> that matches package.json, on a commit that is
+# on main.
 on:
   push:
     tags: ["v*"]
@@ -23,42 +24,16 @@ defaults:
   run:
     shell: bash
 
-# Four jobs, each on its own runner, so that no job holds a permission next to
-# code it should not trust:
-#   corpus   holds the read token for the private corpus source. It installs no
-#            dependencies and runs only the repository's own verifier.
-#   test     installs the dependencies and runs the tests. It holds no secret.
+# Three jobs, each on its own runner, so that no job holds a permission next to
+# code it should not trust. None of them holds a secret. The generated corpus was
+# compared with its private source by ci.yml, on main.
+#   test     installs the dependencies and runs the tests.
 #   build    installs from the lock file with install scripts off, builds and
-#            packs. It holds no secret and reports the SHA-256 of the tarball.
+#            packs. It reports the SHA-256 of the tarball.
 #   publish  holds id-token: write. It checks out nothing and installs and builds
 #            nothing. It takes the tarball from the build job by artifact id,
 #            checks the file listing and the SHA-256, and publishes that file.
 jobs:
-  corpus:
-    name: Verify the generated corpus
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          check-latest: true
-          package-manager-cache: false
-
-      # The tagged commit's generated corpus must equal a fresh rebuild from the
-      # pinned portfolio-index commit. Same command as the ci.yml corpus job.
-      - name: Rebuild and hash-compare the corpus
-        run: node scripts/corpus-source.mjs --check
-        env:
-          PORTFOLIO_INDEX_TOKEN: ${{ secrets.PORTFOLIO_INDEX_READ_TOKEN }}
-
   test:
     name: Test
     runs-on: ubuntu-24.04
@@ -98,6 +73,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Require a commit that is on main
+        run: git merge-base --is-ancestor HEAD origin/main
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -143,7 +122,7 @@ jobs:
 
   publish:
     name: Publish to npm
-    needs: [corpus, test, build]
+    needs: [test, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: npm
