@@ -20,17 +20,20 @@ const SCRIPTS = join(__dirname, "..", "scripts");
 
 const STUB = `#!/usr/bin/env bash
 set -euo pipefail
-config=""; policy=""
+if [[ "\${1:-}" == "--version" ]]; then echo "mcp-audit, version 3.0.0"; exit 0; fi
+config=""; policy=""; report=""
 while [[ $# -gt 0 ]]; do
 	case "$1" in
 	--config) config="$2"; shift 2 ;;
 	--policy) policy="$2"; shift 2 ;;
+	--output-json) report="$2"; shift 2 ;;
 	*) shift ;;
 	esac
 done
 url="$(sed -n 's/.*"url": "\\([^"]*\\)".*/\\1/p' "$config")"
 printf '%s' "$url" >"$STUB_OUT/url"
 cp "$policy" "$STUB_OUT/policy"
+printf '{}' >"$report"
 curl -s -X POST -H 'content-type: application/json' \\
 	-H 'accept: application/json, text/event-stream' \\
 	--data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"stub","version":"0"}}}' \\

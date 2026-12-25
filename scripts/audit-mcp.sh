@@ -17,6 +17,7 @@ WRANGLER="$ROOT/node_modules/.bin/wrangler"
 WPID=""
 WORK=""
 
+# shellcheck disable=SC2329 # run through the EXIT trap
 cleanup() {
 	if [[ -n "$WPID" ]]; then
 		kill -TERM -- "-$WPID" 2>/dev/null || true
@@ -35,6 +36,11 @@ trap 'exit 143' TERM
 
 if [[ ! -x "$WRANGLER" ]]; then
 	echo "!! $WRANGLER not found; run npm ci first" >&2
+	exit 1
+fi
+audit_version="$(mcp-audit --version 2>/dev/null || true)"
+if [[ ! "$audit_version" =~ version\ ([0-9]+)\. ]] || ((BASH_REMATCH[1] < 3)); then
+	echo "!! mcp-audit 3 or later is required (found: ${audit_version:-none})" >&2
 	exit 1
 fi
 
@@ -75,4 +81,8 @@ mcp-audit check --config "$WORK/mcp.json" --connect-all \
 	--policy "$WORK/policy.yaml" --details \
 	--output-json "$REPORT" || status=$?
 echo "mcp-audit exit status: $status"
+if [[ "$status" == 0 && ! -s "$REPORT" ]]; then
+	echo "!! mcp-audit exited 0 but wrote no report" >&2
+	status=1
+fi
 exit "$status"
