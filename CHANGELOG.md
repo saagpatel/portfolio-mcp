@@ -5,7 +5,8 @@
 What changed for people who run the package, since 0.1.0
 
 - Changed: tool results now carry `isError`: `true` for an error such as an unknown
-  document id, which 0.1.0 returned like a normal result, and `false` otherwise.
+  document id, which 0.1.0 returned like a normal result, and `false` otherwise. The
+  `show_*` tools and `play_demo` leave it out when they succeed.
 - Changed: reading an essay, chapter or note resource that does not exist returns an
   error (-32603) instead of empty `contents`.
 - Changed ids: `book/9-the-knowledge-substrate` is now `book/10-...`,
@@ -19,8 +20,8 @@ What changed for people who run the package, since 0.1.0
 - Changed: refusals of invalid arguments have a different text. The limits are the same.
 - Changed: tool input schemas no longer say `additionalProperties: false`. Unknown
   arguments are ignored, as before.
-- `get_profile` and `get_operant_results` can be called without `arguments`; 0.1.0
-  refused that.
+- `list_corpus`, `list_projects`, `get_profile` and `get_operant_results` can be called
+  without `arguments`; 0.1.0 refused that.
 - `get_document` answers "No document" for ids such as `constructor`, which gave a
   protocol error.
 - `search` with a `section` looks through all matches, not only the first 50.
