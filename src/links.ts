@@ -57,7 +57,9 @@ export function normalizeAddress(
 
 /** Words that end in a period without ending a sentence. */
 const ABBREVIATIONS = new Set(
-	"e.g i.e vs cf approx mr mrs ms dr inc ltd u.s a.m p.m".split(" "),
+	"e.g i.e etc al vs cf approx est mr mrs ms dr st jr sr inc ltd co u.s a.m p.m".split(
+		" ",
+	),
 );
 
 /** Abbreviations that only count when a number follows: "No. 5", "Ch. 2". */
@@ -75,8 +77,10 @@ export function sentenceRanges(text: string): Array<[number, number]> {
 		const next = after.replace(/^[("“‘'[]+/, "")[0];
 		if (!next) continue;
 		const last = m[1].slice(-1);
-		// A lowercase word after a full stop or a closing quote carries on.
-		if (/[a-z]/.test(next) && (last === "." || /["'”’]/.test(m[2]))) continue;
+		// A lowercase word after a closing quote or an ellipsis carries on. After a
+		// plain full stop it is a new sentence that starts with a name like iOS.
+		const trails = /["'”’]/.test(m[2]) || m[1].length > 1;
+		if (/[a-z]/.test(next) && trails) continue;
 		const before = text.slice(start, m.index + m[1].length - 1);
 		const raw = before.match(/[\p{L}\p{N}.]+$/u)?.[0] ?? "";
 		if (last === "." && m[1].length === 1) {
@@ -112,24 +116,19 @@ interface Block {
 	spans: Array<{ start: number; end: number; href: string }>;
 }
 
-/** Whether raw HTML opens an anchor. Comments, quoted values and elements that
- * hold plain text do not count. */
-function hasAnchorTag(html: string): boolean {
-	const tag =
-		/<!--[\s\S]*?(?:-->|$)|<(?:textarea|title|script|style)\b[\s\S]*?(?:<\/(?:textarea|title|script|style)|$)|<([a-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^"'>])*/gi;
-	return [...html.matchAll(tag)].some((m) => m[1]?.toLowerCase() === "a");
-}
+/** The only raw HTML the documents hold: placeholders in commands. */
+const PLACEHOLDERS = new Set(["<repo>", "<stack>"]);
 
 /** Read Markdown as blocks of visible words (paragraphs, headings, table
- * cells) with the character range of each link. Only Markdown links are read:
- * raw HTML gives no text, and a raw anchor or a footnote is refused. */
+ * cells) with the character range of each link. Only Markdown is read:
+ * raw HTML other than a placeholder, or a footnote, is refused. */
 function blocksOf(markdown: string, name: string): Block[] {
 	const tree = fromMarkdown(markdown, {
 		extensions: [gfm()],
 		mdastExtensions: [gfmFromMarkdown()],
 	});
 	const refuse = (what: string): never => {
-		throw new Error(`${name} has ${what}; write a Markdown link instead`);
+		throw new Error(`${name} has ${what}; write it in Markdown instead`);
 	};
 	const defs = new Map<string, string>(); // the first definition wins
 	const find = (n: Nodes): void => {
@@ -139,8 +138,9 @@ function blocksOf(markdown: string, name: string): Block[] {
 		if ("children" in n) for (const c of n.children) find(c);
 	};
 	find(tree);
+	// HTML can hide text, or show a link as text, so it is never interpreted.
 	const raw = (html: string): void => {
-		if (hasAnchorTag(html)) refuse("a raw HTML anchor");
+		if (!PLACEHOLDERS.has(html)) refuse(`raw HTML (${html.slice(0, 40)})`);
 	};
 	const out: Block[] = [];
 	const read = (nodes: readonly Nodes[]): Block => {
@@ -222,8 +222,8 @@ function unwrapParens(sentence: string): string {
  *   the link's first character: plain words, spaces collapsed, a whole
  *   parenthetical unwrapped.
  * - A link is bare when its sentence has no words outside the link's own.
- * - An image gives its alt text to the sentence; raw HTML gives no text.
- * - A raw HTML anchor or a footnote throws, naming the document. */
+ * - An image gives its alt text to the sentence; a placeholder gives none.
+ * - Any other raw HTML, or a footnote, throws, naming the document. */
 export function extractOccurrences(
 	markdown: string,
 	name = "the document",
