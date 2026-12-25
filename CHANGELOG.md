@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The corpus builder reports invalid project visibility, document titles, type
   counts, artifact references, and incomplete optional datasets before writing

@@ -1,6 +1,6 @@
 {
 	"name": "saagar-portfolio-mcp",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"mcpName": "io.github.saagpatel/portfolio-mcp",
 	"type": "module",
 	"description": "Agent-native MCP server over the public saagarpatel.dev corpus — read-only, stateless.",
