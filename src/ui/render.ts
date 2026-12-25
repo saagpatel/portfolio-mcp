@@ -2,6 +2,7 @@
 // so they run under vitest and inside the sandboxed app iframe alike. Every
 // corpus value passes through esc() before it reaches markup.
 
+import { findReadingPath, makeCore, type ReadingPathResult } from "../graph";
 import type {
 	ArchiveSummary,
 	DemoView,
@@ -15,6 +16,7 @@ import type {
 	OperantView,
 	ProjectGalleryView,
 	ProjectTimelineView,
+	ReadingMapPoint,
 	ReadingMapView,
 } from "../types";
 
@@ -808,8 +810,258 @@ export function demoBody(view: DemoView, state: DemoState): string {
 
 // ---- the reading map ----
 
-export function readingBody(view: ReadingMapView): string {
+export type ReadingState = { from: string; to: string };
+
+const READING_TYPES = [
+	["essay", "Essays"],
+	["note", "Field notes"],
+	["chapter", "Book chapters"],
+] as const;
+
+/** The path for the current pickers; the graph is rebuilt from the view data. */
+export function readingPath(
+	view: ReadingMapView,
+	state: ReadingState,
+): ReadingPathResult | null {
+	if (!state.from || !state.to || state.from === state.to) return null;
+	const core = makeCore(
+		view.points.map((p) => p.id),
+		view.links.map((l) => [l.from, l.to] as const),
+	);
+	return findReadingPath(view.links, core, state.from, state.to);
+}
+
+const pieceLink = (p: { url: string; title: string }): string =>
+	`<a href="${esc(p.url)}" data-open-link="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a>`;
+
+const chapterNumber = (id: string): number =>
+	Number(/^book\/(\d+)-/.exec(id)?.[1] ?? 0);
+
+function readingOptions(view: ReadingMapView, selected: string): string {
+	return READING_TYPES.map(([type, label]) => {
+		const group = view.points
+			.filter((p) => p.type === type)
+			.sort((a, b) =>
+				type === "chapter"
+					? chapterNumber(a.id) - chapterNumber(b.id)
+					: a.title.localeCompare(b.title),
+			);
+		if (!group.length) return "";
+		const options = group
+			.map(
+				(p) =>
+					`<option value="${esc(p.id)}"${p.id === selected ? " selected" : ""}>${esc(p.title)}${p.island ? " (stands alone)" : ""}</option>`,
+			)
+			.join("");
+		return `<optgroup label="${esc(label)}">${options}</optgroup>`;
+	}).join("");
+}
+
+const clip = (text: string, max: number): string =>
+	text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+
+function shape(p: ReadingMapPoint, r: number): string {
+	if (p.type === "note") {
+		return `<polygon points="${p.x},${p.y - r * 1.3} ${p.x + r * 1.3},${p.y} ${p.x},${p.y + r * 1.3} ${p.x - r * 1.3},${p.y}"/>`;
+	}
+	if (p.type === "chapter") {
+		return `<rect x="${p.x - r}" y="${p.y - r}" width="${r * 2}" height="${r * 2}" rx="1.5"/>`;
+	}
+	return `<circle cx="${p.x}" cy="${p.y}" r="${r}"/>`;
+}
+
+/** The picture: every point and link at its seeded position, the lit path on
+ * top, labels only for the path, the hub and the picked ends. */
+export function readingMapSvg(
+	view: ReadingMapView,
+	path: ReadingPathResult | null,
+	state: ReadingState,
+): string {
+	const byId = new Map(view.points.map((p) => [p.id, p]));
+	const key = (a: string, b: string): string => [a, b].sort().join("|");
+	const lit = new Set<string>(path?.found ? [path.from] : []);
+	const litEdges = new Set<string>();
+	if (path?.found) {
+		for (const s of path.steps) {
+			lit.add(s.to);
+			litEdges.add(key(s.from, s.to));
+		}
+	}
+	const dim = path?.found ? " rm-dim" : "";
+	const edges = view.links
+		.filter((l) => !litEdges.has(key(l.from, l.to)))
+		.map((l) => {
+			const a = byId.get(l.from);
+			const b = byId.get(l.to);
+			return a && b
+				? `<line class="rm-edge${dim}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`
+				: "";
+		})
+		.join("");
+	const radius = (p: ReadingMapPoint): number =>
+		p.island ? 4.5 : 5 + Math.min(p.links, 8) * 0.55;
+	const nodes = view.points
+		.filter((p) => !lit.has(p.id))
+		.map((p) => {
+			const picked = p.id === state.from || p.id === state.to;
+			return `<g class="rm-node rm-${p.type}${p.island ? " rm-lone" : ""}${picked ? " rm-picked" : ""}${dim}" data-rm-node="${esc(p.id)}">${shape(p, radius(p) + (picked ? 2 : 0))}<title>${esc(p.title)}</title></g>`;
+		})
+		.join("");
+	let lines = "";
+	let litNodes = "";
+	let labels = "";
+	if (path?.found) {
+		for (const s of path.steps) {
+			const a = byId.get(s.from);
+			const b = byId.get(s.to);
+			if (!a || !b) continue;
+			lines += `<line class="rm-edge rm-on" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+			// A small arrow along the link, pointing the way the link points.
+			const [tail, head] = s.direction === "forward" ? [a, b] : [b, a];
+			const dx = head.x - tail.x;
+			const dy = head.y - tail.y;
+			const len = Math.hypot(dx, dy) || 1;
+			const ux = dx / len;
+			const uy = dy / len;
+			const mx = tail.x + dx * 0.55;
+			const my = tail.y + dy * 0.55;
+			lines += `<polygon class="rm-arrow" points="${(mx + ux * 7).toFixed(1)},${(my + uy * 7).toFixed(1)} ${(mx - ux * 5 - uy * 5).toFixed(1)},${(my - uy * 5 + ux * 5).toFixed(1)} ${(mx - ux * 5 + uy * 5).toFixed(1)},${(my - uy * 5 - ux * 5).toFixed(1)}"/>`;
+		}
+	}
+	for (const id of lit) {
+		const p = byId.get(id);
+		if (!p) continue;
+		const end = id === state.from || id === state.to;
+		litNodes += `<g class="rm-node rm-${p.type} rm-on${end ? " rm-end" : ""}" data-rm-node="${esc(p.id)}">${shape(p, radius(p) + (end ? 4 : 2))}<title>${esc(p.title)}</title></g>`;
+	}
+	// Labels: the path in order, then the hub and the picked ends. Each takes
+	// the first spot (right or left of its point, near or a line further off)
+	// that does not run into a label already placed.
+	const order: string[] = [];
+	if (path?.found) order.push(path.from, ...path.steps.map((s) => s.to));
+	for (const id of [state.from, state.to, view.hub?.id ?? ""]) {
+		if (id && !order.includes(id)) order.push(id);
+	}
+	const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+	const width = view.frame.width;
+	for (const id of order) {
+		const p = byId.get(id);
+		if (!p) continue;
+		const isHub = view.hub?.id === id && !lit.has(id);
+		const label = `${clip(p.title, 38)}${isHub ? " (hub)" : ""}`;
+		const w = label.length * 8.4;
+		const preferLeft = p.x > width * 0.6;
+		const box = (left: boolean, drop: number) => {
+			const x0 = left ? p.x - 12 - w : p.x + 12;
+			const base = p.y + drop;
+			return { x0, x1: x0 + w, y0: base - 14, y1: base + 5, left, base };
+		};
+		const fits = (b: ReturnType<typeof box>): boolean =>
+			b.x0 >= 0 &&
+			b.x1 <= width &&
+			!placed.some(
+				(o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0,
+			);
+		const candidates = [-10, 20, -30, 40, -50, 60].flatMap((drop) =>
+			[preferLeft, !preferLeft].map((left) => box(left, drop)),
+		);
+		const chosen =
+			candidates.find(fits) ?? (candidates[0] as (typeof candidates)[number]);
+		placed.push(chosen);
+		labels += `<text class="rm-label${isHub ? " rm-hub-label" : ""}" x="${chosen.left ? p.x - 12 : p.x + 12}" y="${chosen.base}" text-anchor="${chosen.left ? "end" : "start"}">${esc(label)}</text>`;
+	}
+	const text = path?.found
+		? `The lit path runs through ${path.steps.length + 1} pieces: ${[path.from, ...path.steps.map((s) => s.to)].map((id) => byId.get(id)?.title ?? id).join(", then ")}.`
+		: "No path is lit.";
+	const loneCount = view.islands.length;
+	const loneCaption =
+		loneCount > 0
+			? `<text class="rm-caption" x="${view.frame.width / 2}" y="${view.frame.main_height + 24}" text-anchor="middle">${esc(plural(loneCount, "piece"))} with no links in or out</text>`
+			: "";
+	return `<svg class="rm-svg" viewBox="0 0 ${view.frame.width} ${view.frame.height}" role="img" aria-labelledby="rm-t rm-d" focusable="false">
+<title id="rm-t">Map of ${view.counts.points} pieces and ${view.counts.links} links</title>
+<desc id="rm-d">${esc(`${view.counts.points - loneCount} pieces are joined by links; ${loneCount} stand alone. ${text} The same information is listed as text below.`)}</desc>
+<line class="rm-rule" x1="36" y1="${view.frame.main_height + 4}" x2="${view.frame.width - 36}" y2="${view.frame.main_height + 4}"/>
+${loneCaption}
+<g class="rm-edges">${edges}</g>
+<g class="rm-lit">${lines}</g>
+<g class="rm-nodes">${nodes}${litNodes}</g>
+<g class="rm-labels">${labels}</g>
+<text id="rm-hover" class="rm-label rm-hover" x="0" y="0" visibility="hidden"></text>
+</svg>`;
+}
+
+/** The parts that change with the pickers. The summary goes into a paragraph
+ * that stays on the page, because screen readers skip a new live region. */
+export function readingLive(
+	view: ReadingMapView,
+	state: ReadingState,
+): { summary: string; rest: string } {
+	const byId = new Map(view.points.map((p) => [p.id, p]));
+	const a = byId.get(state.from);
+	const b = byId.get(state.to);
+	const path = readingPath(view, state);
+	let summary: string;
+	let steps = "";
+	if (!a || !b || a.id === b.id) {
+		summary = "Pick two different pieces to see how links join them.";
+	} else if (path?.found) {
+		summary = `${esc(plural(path.steps.length, "step"))} from “${esc(a.title)}” to “${esc(b.title)}”. <span class="rm-aside">A step that runs against a link reads “is linked from”.</span>`;
+		const name = (id: string): string => {
+			const p = byId.get(id);
+			return p ? pieceLink(p) : esc(id);
+		};
+		const items = path.steps.map(
+			(s) => `<li class="rm-step" data-direction="${s.direction}">
+<p class="rm-step-head">${name(s.from)} <span class="rm-dir">${s.direction === "forward" ? "links to" : "is linked from"}</span> ${name(s.to)}</p>
+<blockquote class="rm-sentence"><p>${esc(s.sentence)}</p><footer>In “${esc(byId.get(s.sentenceIn)?.title ?? s.sentenceIn)}”</footer></blockquote>
+</li>`,
+		);
+		steps = `<ol class="rm-steps" aria-label="Steps of the path">${items.join("")}</ol>`;
+	} else {
+		const alone = [a, b].filter((p) => p.island).map((p) => p.title);
+		summary = alone.length
+			? `No path. “${esc(alone.join("” and “"))}” ${alone.length === 1 ? "has" : "have"} no links in or out in the text.`
+			: `No path: “${esc(a.title)}” and “${esc(b.title)}” are not joined by links Saagar wrote, in either direction.`;
+	}
+	const rest = `<div class="rm-map"><p class="shown rm-hint">Click a point to make it the end of the path.</p>${readingMapSvg(view, path, state)}</div>
+${steps}`;
+	return { summary, rest };
+}
+
+function readingTail(view: ReadingMapView): string {
+	const byId = new Map(view.points.map((p) => [p.id, p]));
+	const hubPoint = view.hub ? byId.get(view.hub.id) : undefined;
+	const hub =
+		view.hub && hubPoint
+			? `<section class="rm-hub" aria-label="Most load-bearing essay"><h2 class="op-h2">Most load-bearing</h2><p>${pieceLink(hubPoint)}. Take it out and ${esc(plural(view.hub.cuts_off, "other piece"))} lose${view.hub.cuts_off === 1 ? "s" : ""} their link to the main group. Computed from the links, not chosen.</p></section>`
+			: "";
+	const lone = view.islands
+		.map((id) => byId.get(id))
+		.filter((p): p is ReadingMapPoint => Boolean(p));
+	const groups = READING_TYPES.map(([type, label]) => {
+		const items = lone.filter((p) => p.type === type);
+		return items.length
+			? `<h3 class="rm-h3">${esc(label)} <span class="count">${items.length}</span></h3><ul class="rm-lone-list">${items.map((p) => `<li>${pieceLink(p)}</li>`).join("")}</ul>`
+			: "";
+	}).join("");
+	const stands = lone.length
+		? `<section class="rm-lones" aria-label="Pieces that stand alone"><h2 class="op-h2">Stand alone</h2><p class="note">Nothing in the text links to or from these ${esc(lone.length)} pieces.</p>${groups}</section>`
+		: "";
+	return `${hub}${stands}`;
+}
+
+export function readingBody(view: ReadingMapView, state: ReadingState): string {
 	const c = view.counts;
+	const live = readingLive(view, state);
 	return `<header class="head"><div><h1>Reading map</h1><p class="sub">${esc(c.points)} pieces (${esc(c.essays)} essays, ${esc(c.notes)} notes, ${esc(c.chapters)} chapters) joined by ${esc(c.links)} links Saagar wrote. ${esc(c.islands)} stand alone.</p></div></header>
-<p class="note rm-note">${esc(view.note)}</p>`;
+<p class="note rm-note">${esc(view.note)}</p>
+<div class="controls rm-controls">
+<label class="sort" for="rm-from">From <select id="rm-from">${readingOptions(view, state.from)}</select></label>
+<button type="button" class="chip rm-swap" data-rm-swap="1" aria-label="Swap start and end">⇄ Swap</button>
+<label class="sort" for="rm-to">To <select id="rm-to">${readingOptions(view, state.to)}</select></label>
+</div>
+<p id="rm-summary" class="rm-summary" role="status" aria-live="polite">${live.summary}</p>
+<div id="rm-live">${live.rest}</div>
+${readingTail(view)}`;
 }

@@ -29,8 +29,10 @@ import {
 	type IlMode,
 	type OperantState,
 	operantBody,
+	type ReadingState,
 	type RenderOptions,
 	readingBody,
+	readingLive,
 	SCHEDULES,
 	type Schedule,
 	timelineBody,
@@ -274,9 +276,81 @@ export function startApp(): () => void {
 		drawDemo();
 	}
 
+	// The reading map: pickers and node clicks change the path; nothing is
+	// fetched, the path is found in the page from the view's links.
+	const reading: { view: ReadingMapView | null; state: ReadingState } = {
+		view: null,
+		state: { from: "", to: "" },
+	};
+
+	function drawReadingLive(): void {
+		const summary = document.getElementById("rm-summary");
+		const live = document.getElementById("rm-live");
+		if (summary && live && reading.view) {
+			const next = readingLive(reading.view, reading.state);
+			summary.innerHTML = next.summary;
+			live.innerHTML = next.rest;
+		}
+	}
+
 	function renderReading(view: ReadingMapView): void {
+		if (!root) return;
 		shown = "content";
-		if (root) root.innerHTML = readingBody(view);
+		reading.view = view;
+		const known = new Set(view.points.map((p) => p.id));
+		reading.state = {
+			from: known.has(view.from) ? view.from : "",
+			to: known.has(view.to) ? view.to : "",
+		};
+		root.innerHTML = readingBody(view, reading.state);
+		// Set the pickers directly as well: not every renderer honours the
+		// markup's `selected` inside an <optgroup>.
+		setPicker("from", reading.state.from);
+		setPicker("to", reading.state.to);
+	}
+
+	function setPicker(which: "from" | "to", id: string): void {
+		reading.state[which] = id;
+		const select = document.getElementById(`rm-${which}`);
+		if (select instanceof HTMLSelectElement) select.value = id;
+	}
+
+	/** Swap and map clicks; true when the click was a reading-map control. */
+	function readingClick(target: Element | null): boolean {
+		if (!reading.view) return false;
+		if (target?.closest("[data-rm-swap]")) {
+			const { from, to } = reading.state;
+			setPicker("from", to);
+			setPicker("to", from);
+			drawReadingLive();
+			return true;
+		}
+		const node = target?.closest<SVGElement>("[data-rm-node]");
+		const id = node?.dataset.rmNode;
+		if (id) {
+			if (id !== reading.state.from) setPicker("to", id);
+			drawReadingLive();
+			return true;
+		}
+		return false;
+	}
+
+	/** Show a point's title beside it while the pointer is over it. */
+	function readingHover(target: Element | null, on: boolean): void {
+		const label = document.getElementById("rm-hover");
+		if (!label || !reading.view) return;
+		const id = target?.closest<SVGElement>("[data-rm-node]")?.dataset.rmNode;
+		const point = reading.view.points.find((p) => p.id === id);
+		if (!on || !point) {
+			label.setAttribute("visibility", "hidden");
+			return;
+		}
+		const left = point.x > reading.view.frame.width * 0.62;
+		label.textContent = point.title;
+		label.setAttribute("x", String(point.x + (left ? -12 : 12)));
+		label.setAttribute("y", String(point.y - 10));
+		label.setAttribute("text-anchor", left ? "end" : "start");
+		label.setAttribute("visibility", "visible");
 	}
 
 	/** Interleaving and museum clicks; true when the click was a demo control. */
@@ -544,6 +618,7 @@ export function startApp(): () => void {
 		}
 		if (operantClick(target)) return;
 		if (demoClick(target)) return;
+		if (readingClick(target)) return;
 		const chip = target?.closest<HTMLElement>("[data-lifecycle]");
 		if (chip?.dataset.lifecycle) {
 			gallery.state.lifecycle = chip.dataset.lifecycle;
@@ -564,6 +639,14 @@ export function startApp(): () => void {
 
 	const onChange = (event: Event): void => {
 		const target = event.target;
+		if (
+			target instanceof HTMLSelectElement &&
+			(target.id === "rm-from" || target.id === "rm-to")
+		) {
+			setPicker(target.id === "rm-from" ? "from" : "to", target.value);
+			drawReadingLive();
+			return;
+		}
 		if (target instanceof HTMLSelectElement && target.id === "sort") {
 			gallery.state.sort = target.value as GallerySort;
 			renderGalleryGrid();
@@ -619,6 +702,12 @@ export function startApp(): () => void {
 	document.addEventListener("click", onClick);
 	document.addEventListener("input", onInput);
 	document.addEventListener("change", onChange);
+	const onOver = (event: MouseEvent): void =>
+		readingHover(event.target instanceof Element ? event.target : null, true);
+	const onOut = (event: MouseEvent): void =>
+		readingHover(event.target instanceof Element ? event.target : null, false);
+	document.addEventListener("mouseover", onOver);
+	document.addEventListener("mouseout", onOut);
 	window.addEventListener("message", onMessage);
 
 	if (window.parent === window) {
@@ -664,6 +753,8 @@ export function startApp(): () => void {
 		document.removeEventListener("click", onClick);
 		document.removeEventListener("input", onInput);
 		document.removeEventListener("change", onChange);
+		document.removeEventListener("mouseover", onOver);
+		document.removeEventListener("mouseout", onOut);
 		window.removeEventListener("message", onMessage);
 		resizeObserver.disconnect();
 		clearTimeout(slowInit);

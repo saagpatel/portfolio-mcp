@@ -1043,3 +1043,297 @@ input[type="search"] {
 	max-width: 72ch;
 	font-size: 13px;
 }
+
+/* One row: From, Swap, To. Below 720 pixels the three stack at equal widths. */
+.rm-controls {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: end;
+	gap: 8px 12px;
+	margin-bottom: 12px;
+}
+
+.rm-controls .sort {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+	min-width: 0;
+}
+
+.rm-controls select {
+	width: 100%;
+	min-width: 0;
+}
+
+.rm-swap {
+	padding: 5px 14px;
+	font-size: 14px;
+	line-height: normal;
+}
+
+.rm-summary {
+	margin: 0 0 10px;
+	font-weight: 600;
+}
+
+.rm-summary .rm-aside {
+	font-weight: 400;
+	color: var(--text-2);
+}
+
+.rm-map {
+	margin: 0 0 18px;
+	padding: 6px 8px 8px;
+	background: var(--bg-2);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+
+.rm-hint {
+	margin: 2px 4px 0;
+	color: var(--text-2);
+}
+
+.rm-svg {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.rm-edge {
+	stroke: var(--text-3);
+	stroke-opacity: 0.55;
+	stroke-width: 1.2;
+}
+
+.rm-edge.rm-dim {
+	stroke-opacity: 0.22;
+}
+
+.rm-edge.rm-on {
+	stroke: var(--accent);
+	stroke-opacity: 1;
+	stroke-width: 3.4;
+	stroke-linecap: round;
+}
+
+.rm-arrow {
+	fill: var(--accent);
+	stroke: var(--bg-2);
+	stroke-width: 1.2;
+	stroke-linejoin: round;
+}
+
+.rm-node {
+	cursor: pointer;
+	fill: var(--accent);
+	stroke: var(--bg-2);
+	stroke-width: 1.6;
+}
+
+.rm-node.rm-note {
+	fill: var(--lc-manual-only);
+}
+
+.rm-node.rm-chapter {
+	fill: var(--violet);
+}
+
+.rm-node.rm-dim {
+	opacity: 0.45;
+}
+
+.rm-node.rm-lone {
+	fill: none;
+	stroke: var(--text-3);
+	opacity: 1;
+}
+
+.rm-node.rm-lone.rm-picked,
+.rm-node.rm-lone:hover {
+	stroke: var(--accent);
+	stroke-width: 2.4;
+}
+
+.rm-node.rm-picked,
+.rm-node.rm-end {
+	stroke: var(--text);
+	stroke-width: 2.4;
+	opacity: 1;
+}
+
+.rm-node:hover {
+	opacity: 1;
+	stroke: var(--text);
+}
+
+.rm-label {
+	font: 600 15px var(--sans);
+	fill: var(--text);
+	stroke: var(--bg-2);
+	stroke-width: 4px;
+	paint-order: stroke;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+
+.rm-hub-label {
+	fill: var(--text-2);
+	font-weight: 500;
+}
+
+.rm-hover {
+	font-weight: 700;
+}
+
+.rm-caption {
+	font: 13px var(--sans);
+	fill: var(--text-2);
+}
+
+.rm-rule {
+	stroke: var(--line);
+	stroke-dasharray: 4 5;
+}
+
+.rm-steps {
+	list-style: none;
+	margin: 0 0 20px;
+	padding: 0;
+	counter-reset: rm-step;
+	display: grid;
+	gap: 10px;
+}
+
+.rm-step {
+	counter-increment: rm-step;
+	position: relative;
+	padding: 10px 12px 10px 44px;
+	background: var(--bg-2);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+
+.rm-step::before {
+	content: counter(rm-step);
+	position: absolute;
+	inset: 10px auto auto 12px;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	font-size: 12px;
+	font-weight: 700;
+	color: var(--bg);
+	background: var(--accent);
+}
+
+.rm-step[data-direction="backward"]::before {
+	background: var(--text-2);
+}
+
+.rm-step-head {
+	margin: 0;
+	font-weight: 600;
+}
+
+.rm-step-head a {
+	color: var(--text);
+}
+
+.rm-dir {
+	display: inline-block;
+	margin: 0 2px;
+	padding: 0 8px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--accent);
+	border: 1px solid var(--accent);
+}
+
+.rm-step[data-direction="backward"] .rm-dir {
+	color: var(--text-2);
+	border-color: var(--text-3);
+}
+
+.rm-sentence {
+	margin: 8px 0 0;
+	padding: 0 0 0 12px;
+	border-left: 3px solid var(--line);
+	color: var(--text-2);
+}
+
+.rm-sentence p {
+	margin: 0;
+	font: 15px/1.5 var(--display);
+	color: var(--text);
+}
+
+.rm-sentence footer {
+	margin-top: 4px;
+	font-size: 12px;
+	color: var(--text-2);
+}
+
+.rm-summary,
+.rm-step-head,
+.rm-sentence p,
+.rm-sentence footer,
+.rm-hub p,
+.rm-lone-list li {
+	overflow-wrap: anywhere;
+}
+
+.rm-h3 {
+	margin: 14px 0 6px;
+	font: 600 12px/1.45 var(--sans);
+	text-transform: uppercase;
+	letter-spacing: 0.06em;
+	color: var(--text-2);
+}
+
+.rm-h3 .count {
+	color: var(--text-2);
+}
+
+.rm-lone-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-flow: row wrap;
+	gap: 6px 14px;
+}
+
+.rm-hub p {
+	margin: 0;
+	max-width: 72ch;
+}
+
+.rm-hub a,
+.rm-lone-list a {
+	color: var(--accent);
+}
+
+@media (max-width: 719px) {
+	.rm-controls {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.rm-swap {
+		justify-self: stretch;
+	}
+}
+
+/* Below 640 pixels the labels are too small to read: the steps are the view. */
+@media (max-width: 639px) {
+	.rm-map {
+		display: none;
+	}
+
+	.rm-step {
+		padding-left: 40px;
+	}
+}
