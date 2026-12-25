@@ -224,10 +224,9 @@ moved to a verified replacement endpoint.
 
 ## Publish (Layer 2)
 
-```sh
-npm run corpus:verify && npm run build:cli  # -> dist/stdio.js
-npm login && npm publish                     # public package: saagar-portfolio-mcp
-```
+Push a tag `v<version>` that matches `package.json`, on a commit of `main` whose CI has passed.
+`.github/workflows/publish-npm.yml` runs the tests, builds the package and publishes that
+build as `saagar-portfolio-mcp`, with npm provenance.
 
 Once published, anyone can run it locally with `npx saagar-portfolio-mcp` (no install).
 
