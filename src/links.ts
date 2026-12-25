@@ -6,6 +6,10 @@
 // colophon, preface and afterword, the list pages and About are left out: they
 // link to nearly everything and would turn the picture to mush.
 
+import type { Nodes } from "mdast";
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { gfm } from "micromark-extension-gfm";
 import type { DocType, ReadingLink, ReadingPoint } from "./types";
 
 /** The part of a document the graph needs. */
@@ -53,81 +57,35 @@ export function normalizeAddress(
 
 // ---- finding links and the sentence behind each ----
 
-// A link's words are wrapped in private-use characters while a block is split
-// into sentences: OPEN, then one character that numbers the link, then the
-// words, then CLOSE. None of them is a letter, digit or space.
-const OPEN = "\uE000";
-const CLOSE = "\uE001";
-const NUMBER_BASE = 0xe100;
-const MARKS = /[\uE000-\uE001\uE100-\uEFFF]/g;
-const OPENED = new RegExp(`${OPEN}[\uE100-\uEFFF]`, "g");
-
-const LINK =
-	/(!?)\[((?:[^[\]]|\[[^\]]*\])*)\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g;
+// The Markdown is parsed (CommonMark plus GFM, the flavour the site is built
+// from). Each paragraph, heading and table cell is flattened to its visible
+// words, with the character range of every link, and the sentence around a link
+// is cut from those words by offset: nothing is marked inside the text.
 
 /** Words that end in a period without ending a sentence. */
-const ABBREVIATIONS = new Set([
-	"e.g",
-	"i.e",
-	"vs",
-	"cf",
-	"approx",
-	"mr",
-	"mrs",
-	"ms",
-	"dr",
-	"inc",
-	"ltd",
-	"u.s",
-	"a.m",
-	"p.m",
-]);
+const ABBREVIATIONS = new Set(
+	"e.g i.e vs cf approx mr mrs ms dr inc ltd u.s a.m p.m".split(" "),
+);
 
 /** Abbreviations that only count when a number follows: "No. 5", "Ch. 2". */
-const NUMBERED = new Set([
-	"no",
-	"nos",
-	"fig",
-	"figs",
-	"vol",
-	"ch",
-	"sec",
-	"eq",
-]);
+const NUMBERED = new Set("no nos fig figs vol ch sec eq".split(" "));
 
-/** Remove the Markdown markers around words and keep the words. */
-function cleanMarkers(text: string): string {
-	return text
-		.replace(/<\/?[a-zA-Z][^>]*>/g, "")
-		.replace(/\[\^[^\]]*\]/g, "")
-		.replace(/`+([^`]*)`+/g, "$1")
-		.replace(/\*\*\*([^*]+)\*\*\*/g, "$1")
-		.replace(/\*\*([^*]+)\*\*/g, "$1")
-		.replace(/(^|[^\w*])__([^_]+)__(?=[^\w]|$)/g, "$1$2")
-		.replace(/(^|[^\w*])\*(?!\s)([^*]+?)(?<!\s)\*(?=[^\w*]|$)/g, "$1$2")
-		.replace(/(^|[^\w])_(?!\s)([^_]+?)(?<!\s)_(?=[^\w]|$)/g, "$1$2")
-		.replace(/~~([^~]+)~~/g, "$1")
-		.replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, "$1")
-		.replace(/\s+/g, " ")
-		.trim();
-}
-
-/** Split already-cleaned text into sentences without cutting inside an
- * abbreviation, an initial, a number or a closing quote. */
-export function splitSentences(text: string): string[] {
-	const out: string[] = [];
+/** The [start, end) range of each sentence in plain text, without cutting
+ * inside an abbreviation, an initial, a number or a closing quote. */
+export function sentenceRanges(text: string): Array<[number, number]> {
+	const out: Array<[number, number]> = [];
 	let start = 0;
 	const stop = /([.!?…]+)(["'”’)\]]*)(\s+)/g;
 	for (let m = stop.exec(text); m; m = stop.exec(text)) {
 		const end = m.index + m[1].length + m[2].length;
 		const after = text.slice(end + m[3].length);
-		const next = after.replace(/^[("“‘'[\uE000\uE100-\uEFFF]+/, "")[0];
+		const next = after.replace(/^[("“‘'[]+/, "")[0];
 		if (!next) continue;
 		const last = m[1].slice(-1);
-		if (/[a-z]/.test(next) && last === ".") continue;
-		const before = text
-			.slice(start, m.index + m[1].length - 1)
-			.replace(MARKS, "");
+		// A lowercase word after a full stop, or after a closing quote ("why?" she
+		// said), carries on the same sentence.
+		if (/[a-z]/.test(next) && (last === "." || /["”’]/.test(m[2]))) continue;
+		const before = text.slice(start, m.index + m[1].length - 1);
 		const raw = before.match(/[\p{L}\p{N}.]+$/u)?.[0] ?? "";
 		if (last === "." && m[1].length === 1) {
 			const lower = raw.toLowerCase();
@@ -143,11 +101,16 @@ export function splitSentences(text: string): string[] {
 			// A bare list number such as "3. Next" is not the end of a sentence.
 			if (/^\d+$/.test(raw) && before.trim() === raw) continue;
 		}
-		out.push(text.slice(start, end));
+		out.push([start, end]);
 		start = end + m[3].length;
 	}
-	if (start < text.length) out.push(text.slice(start));
+	if (start < text.length) out.push([start, text.length]);
 	return out;
+}
+
+/** Split plain text into sentences. */
+export function splitSentences(text: string): string[] {
+	return sentenceRanges(text).map(([a, b]) => text.slice(a, b));
 }
 
 export interface Occurrence {
@@ -157,25 +120,124 @@ export interface Occurrence {
 	bare: boolean;
 }
 
-// Brackets inside an inline code span are text, not a link: hide them while
-// links are matched, then put them back.
-const CODE_HIDE: Record<string, string> = {
-	"[": "\uE010",
-	"]": "\uE011",
-	"(": "\uE012",
-	")": "\uE013",
+/** A run of visible words and the links inside it. */
+interface Block {
+	text: string;
+	spans: Array<{ start: number; end: number; href: string }>;
+}
+
+const ENTITIES: Record<string, string> = {
+	amp: "&",
+	lt: "<",
+	gt: ">",
+	quot: '"',
+	apos: "'",
+	nbsp: " ",
 };
-const CODE_SHOW = Object.fromEntries(
-	Object.entries(CODE_HIDE).map(([k, v]) => [v, k]),
-);
-const hideCodeBrackets = (block: string): string =>
-	block.replace(
-		/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g,
-		(_m, _ticks, inner: string) =>
-			inner.replace(/[[\]()]/g, (c) => CODE_HIDE[c] ?? c),
+const decode = (s: string): string =>
+	s.replace(/&(#\d+|[a-z]+);/gi, (m, e: string) =>
+		e[0] === "#"
+			? String.fromCodePoint(Number(e.slice(1)))
+			: (ENTITIES[e.toLowerCase()] ?? m),
 	);
-const showCodeBrackets = (text: string): string =>
-	text.replace(/[\uE010-\uE013]/g, (c) => CODE_SHOW[c] ?? c);
+
+// Raw HTML: comments, scripts and styles, then a tag, then plain text.
+const HTML =
+	/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>|[^<]+|</g;
+const BLOCKISH =
+	/^(p|div|li|ul|ol|br|hr|h[1-6]|tr|td|th|table|blockquote|section|article|pre)$/;
+const HREF = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
+
+/** Flatten phrasing content, or a raw HTML block, into one Block. */
+function readBlock(nodes: readonly Nodes[], defs: Map<string, string>): Block {
+	const block: Block = { text: "", spans: [] };
+	let anchor: { href: string; start: number } | undefined;
+	const add = (s: string): void => {
+		block.text += s.replace(/\s+/g, " ");
+	};
+	const closeAnchor = (): void => {
+		if (anchor) block.spans.push({ ...anchor, end: block.text.length });
+		anchor = undefined;
+	};
+	const html = (raw: string): void => {
+		for (const m of raw.matchAll(HTML)) {
+			const name = m[3]?.toLowerCase();
+			if (name === "a") {
+				closeAnchor();
+				const href = m[2] ? undefined : HREF.exec(m[4]);
+				const value = href?.[1] ?? href?.[2] ?? href?.[3];
+				if (value !== undefined) {
+					anchor = { href: decode(value), start: block.text.length };
+				}
+			} else if (name) {
+				if (BLOCKISH.test(name)) add(" ");
+			} else if (!m[0].startsWith("<!--") && !m[1]) add(decode(m[0]));
+		}
+	};
+	const walk = (n: Nodes): void => {
+		switch (n.type) {
+			case "text":
+			case "inlineCode":
+				add(n.value);
+				break;
+			case "break":
+				add(" ");
+				break;
+			case "image":
+			case "imageReference":
+				add(n.alt ?? "");
+				break;
+			case "html":
+				html(n.value);
+				break;
+			case "link":
+			case "linkReference": {
+				const href = n.type === "link" ? n.url : defs.get(n.identifier);
+				const start = block.text.length;
+				for (const c of n.children) walk(c);
+				if (href !== undefined) {
+					block.spans.push({ start, end: block.text.length, href });
+				}
+				break;
+			}
+			default:
+				if ("children" in n) for (const c of n.children) walk(c);
+		}
+	};
+	for (const n of nodes) walk(n);
+	closeAnchor(); // a browser keeps an unclosed anchor open to the block's end
+	return block;
+}
+
+/** The blocks of a document: paragraphs, headings, table cells and raw HTML. */
+function blocksOf(markdown: string): Block[] {
+	const tree = fromMarkdown(markdown, {
+		extensions: [gfm()],
+		mdastExtensions: [gfmFromMarkdown()],
+	});
+	// A reference works wherever its definition is; the first definition wins.
+	const defs = new Map<string, string>();
+	const find = (n: Nodes): void => {
+		if (n.type === "definition" && !defs.has(n.identifier)) {
+			defs.set(n.identifier, n.url);
+		}
+		if ("children" in n) for (const c of n.children) find(c);
+	};
+	find(tree);
+	const out: Block[] = [];
+	const visit = (n: Nodes): void => {
+		if (
+			n.type === "paragraph" ||
+			n.type === "heading" ||
+			n.type === "tableCell"
+		) {
+			out.push(readBlock(n.children, defs));
+		} else if (n.type === "html") out.push(readBlock([n], defs));
+		else if ("children" in n) for (const c of n.children) visit(c);
+	};
+	visit(tree);
+	return out;
+}
 
 /** "(A whole aside.)" -> "A whole aside.": drop a pair of brackets only when
  * they wrap the entire sentence. */
@@ -194,113 +256,27 @@ function unwrapParens(sentence: string): string {
 	return `${close.slice(1, -1).trim()}${tail}`;
 }
 
-/** One block of text a link can sit in: a paragraph, a list item, a heading,
- * a quote line, or one table cell. */
-function blocksOf(markdown: string): string[] {
-	const blocks: string[] = [];
-	let paragraph: string[] = [];
-	let item: string[] | null = null;
-	let fence = "";
-	const flush = (): void => {
-		if (paragraph.length) blocks.push(paragraph.join(" "));
-		if (item?.length) blocks.push(item.join(" "));
-		paragraph = [];
-		item = null;
-	};
-	for (const raw of markdown.split(/\r?\n/)) {
-		const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(raw);
-		if (marker) {
-			if (!fence) {
-				flush();
-				fence = marker[1][0].repeat(3);
-			} else if (raw.trim().startsWith(fence)) fence = "";
-			continue;
-		}
-		if (fence) continue;
-		const line = raw.replace(/\s+$/, "");
-		if (!line.trim()) {
-			flush();
-			continue;
-		}
-		if (/^\s{0,3}(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
-			flush();
-			continue;
-		}
-		if (/^\s*\|/.test(line)) {
-			flush();
-			if (/^\s*\|?\s*:?-{2,}/.test(line) && !/[A-Za-z]/.test(line)) continue;
-			for (const cell of line
-				.trim()
-				.replace(/^\||\|$/g, "")
-				.split(/(?<!\\)\|/)) {
-				if (cell.trim()) blocks.push(cell.trim());
-			}
-			continue;
-		}
-		if (/^\s{0,3}#{1,6}\s/.test(line)) {
-			flush();
-			blocks.push(line.replace(/^\s{0,3}#{1,6}\s+/, "").replace(/\s+#+$/, ""));
-			continue;
-		}
-		const bullet = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
-		if (bullet) {
-			flush();
-			item = [bullet[1].replace(/^\[[ xX]\]\s+/, "")];
-			continue;
-		}
-		const text = line.replace(/^\s*>+\s?/, "").trim();
-		if (/^\s*>/.test(line)) {
-			// A quote line is its own block, so a cut never crosses into prose.
-			flush();
-			if (text) paragraph.push(text);
-			continue;
-		}
-		if (item) item.push(text);
-		else paragraph.push(text);
-	}
-	flush();
-	return blocks;
-}
-
 /** Every link in a Markdown body, in order, with the sentence it sits in:
- * the words of the text, with the Markdown markers removed. */
+ * the visible words, with the Markdown markers removed. */
 export function extractOccurrences(markdown: string): Occurrence[] {
 	const found: Occurrence[] = [];
-	for (const block of blocksOf(markdown)) {
-		const hrefs: string[] = [];
-		const texts: string[] = [];
-		const marked = hideCodeBrackets(block).replace(
-			LINK,
-			(_whole, bang: string, text: string, href: string) => {
-				if (bang) return cleanMarkers(text);
-				hrefs.push(href);
-				texts.push(cleanMarkers(text));
-				return `${OPEN}${String.fromCharCode(NUMBER_BASE + hrefs.length - 1)}${text}${CLOSE}`;
-			},
-		);
-		if (!hrefs.length) continue;
-		const cleaned = cleanMarkers(marked);
-		const sentences = splitSentences(cleaned);
-		hrefs.forEach((href, i) => {
-			const mark = `${OPEN}${String.fromCharCode(NUMBER_BASE + i)}`;
-			const own = sentences.find((s) => s.includes(mark));
-			if (!own) return;
-			const sentence = unwrapParens(
-				showCodeBrackets(
-					own.replace(OPENED, "").replace(new RegExp(CLOSE, "g"), "").trim(),
-				),
-			);
-			const plain = (s: string) =>
-				s
-					.replace(/[\s\p{P}\p{S}]+/gu, " ")
-					.trim()
-					.toLowerCase();
+	const plain = (s: string) =>
+		s
+			.replace(/[\s\p{P}\p{S}]+/gu, " ")
+			.trim()
+			.toLowerCase();
+	for (const { text, spans } of blocksOf(markdown)) {
+		const ranges = sentenceRanges(text);
+		for (const span of spans) {
+			const range = ranges.find(([, end]) => end > span.start) ?? ranges.at(-1);
+			const own = range ? text.slice(range[0], range[1]) : text;
+			const sentence = unwrapParens(own.trim()) || span.href;
 			found.push({
-				href,
+				href: span.href,
 				sentence,
-				bare: plain(sentence) === plain(texts[i] ?? ""),
+				bare: plain(sentence) === plain(text.slice(span.start, span.end)),
 			});
-		});
+		}
 	}
 	return found;
 }
