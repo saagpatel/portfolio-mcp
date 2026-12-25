@@ -267,7 +267,7 @@ server's findings 62 → 14. The genuine tool surface scans clean (`high_risk_se
 
 ### Stack
 
-Node.js 24.21.0, npm 12.2.0, TypeScript, Cloudflare Workers, and the MCP SDK.
+Node.js 24, npm 12.2.0, TypeScript, Cloudflare Workers, and the MCP SDK.
 
 ### Known risks
 
