@@ -7,6 +7,7 @@ import type { Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
+import { sentenceRanges } from "./sentences";
 import type { DocType, ReadingLink, ReadingPoint } from "./types";
 
 /** The part of a document the graph needs. */
@@ -54,54 +55,6 @@ export function normalizeAddress(
 }
 
 // ---- finding links and the sentence behind each ----
-
-/** Words that end in a period without ending a sentence. */
-const ABBREVIATIONS = new Set(
-	"e.g i.e etc al vs cf approx est mr mrs ms dr st jr sr inc ltd co u.s a.m p.m".split(
-		" ",
-	),
-);
-
-/** Abbreviations that only count when a number follows: "No. 5", "Ch. 2". */
-const NUMBERED = new Set("no nos fig figs vol ch sec eq".split(" "));
-
-/** The [start, end) range of each sentence in plain text, without cutting
- * inside an abbreviation, an initial, a number or a closing quote. */
-export function sentenceRanges(text: string): Array<[number, number]> {
-	const out: Array<[number, number]> = [];
-	let start = 0;
-	const stop = /([.!?…]+)(["'”’)\]]*)(\s+)/g;
-	for (let m = stop.exec(text); m; m = stop.exec(text)) {
-		const end = m.index + m[1].length + m[2].length;
-		const after = text.slice(end + m[3].length);
-		const next = after.replace(/^[("“‘'[]+/, "")[0];
-		if (!next) continue;
-		const last = m[1].slice(-1);
-		// A lowercase word after a closing quote or an ellipsis carries on. After a
-		// plain full stop it is a new sentence that starts with a name like iOS.
-		const trails = /["'”’]/.test(m[2]) || m[1].length > 1;
-		if (/[a-z]/.test(next) && trails) continue;
-		const before = text.slice(start, m.index + m[1].length - 1);
-		const raw = before.match(/[\p{L}\p{N}.]+$/u)?.[0] ?? "";
-		if (last === "." && m[1].length === 1) {
-			const lower = raw.toLowerCase();
-			if (ABBREVIATIONS.has(lower)) continue;
-			if (NUMBERED.has(lower) && /^\d/.test(next)) continue;
-			// "J. R. Smith", "J.R.R. Tolkien": capital letters are initials. "Plan B.
-			// Then" stays whole too: a sentence too long beats a name cut in two.
-			if (/^(?:\p{Lu}\.)*\p{Lu}$/u.test(raw)) continue;
-			// A list number ("3. Next"), or one after a colon, is not an end.
-			if (/^\d+$/.test(raw) && before.trim() === raw) continue;
-			if (/^\d{1,2}$/.test(raw) && /:\s*$/.test(before.slice(0, -raw.length))) {
-				continue;
-			}
-		}
-		out.push([start, end]);
-		start = end + m[3].length;
-	}
-	if (start < text.length) out.push([start, text.length]);
-	return out;
-}
 
 export interface Occurrence {
 	href: string;
@@ -156,6 +109,8 @@ function blocksOf(markdown: string, name: string): Block[] {
 					break;
 				case "image":
 				case "imageReference":
+					// The parser gives a tag in an image's text as plain words.
+					if (/<[a-z!?/]/i.test(n.alt ?? "")) refuse("a tag in an image");
 					block.text += n.alt ?? "";
 					break;
 				case "html":
@@ -217,13 +172,14 @@ function unwrapParens(sentence: string): string {
  * The contract, one line each (test/links.test.ts holds each line):
  * - A link is a Markdown link: inline, reference or auto. Images, code and
  *   escaped brackets are not links.
- * - Capital letters with periods are initials, so a name is never cut.
  * - The sentence is the one in the paragraph, heading or table cell holding
  *   the link's first character: plain words, spaces collapsed, a whole
  *   parenthetical unwrapped.
  * - A link is bare when its sentence has no words outside the link's own.
  * - An image gives its alt text to the sentence; a placeholder gives none.
- * - Any other raw HTML, or a footnote, throws, naming the document. */
+ * - Sentences are cut by the rules in sentences.ts.
+ * - Any other raw HTML, a tag in an image's text, or a footnote, throws,
+ *   naming the document. */
 export function extractOccurrences(
 	markdown: string,
 	name = "the document",

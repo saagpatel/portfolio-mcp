@@ -7,7 +7,6 @@ import {
 	isReadingPoint,
 	normalizeAddress,
 	readingLinks,
-	sentenceRanges,
 } from "../src/links";
 
 // [address, path on https://saagarpatel.dev/writing/the-handoff, or null]
@@ -30,34 +29,6 @@ describe("normalizeAddress", () => {
 			normalizeAddress(href, "https://x.dev:8443/b", "x.dev:8443");
 		expect(on("https://x.dev:8443/a")).toBe("/a");
 		expect(on("https://x.dev/a")).toBeNull();
-	});
-});
-
-// biome-ignore format: one case to a line
-const SPLITS: Array<[string, string[]]> = [
-	['He said "Stop." Then left.', ['He said "Stop."', "Then left."]],
-	["(See below.) Then more.", ["(See below.)", "Then more."]],
-	["Wait... what? Yes.", ["Wait... what?", "Yes."]],
-	["Wait... Then went.", ["Wait...", "Then went."]],
-	["Use e.g. Python or i.e. Rust. Done.", ["Use e.g. Python or i.e. Rust.", "Done."]],
-	['Who wrote "Why Not?" He did.', ['Who wrote "Why Not?"', "He did."]],
-	['Read "Why Not?" and more.', ['Read "Why Not?" and more.']],
-	["Steps: 1. Mix. 2. Bake.", ["Steps: 1. Mix.", "2. Bake."]],
-	["“Really?” she asked. “Yes.”", ["“Really?” she asked.", "“Yes.”"]],
-	["He asked “why?” She left.", ["He asked “why?”", "She left."]],
-	["It was fast... and then slow. End.", ["It was fast... and then slow.", "End."]],
-	["End of line.\u00a0Next.", ["End of line.", "Next."]],
-	["'Why?' she asked. Then left.", ["'Why?' she asked.", "Then left."]],
-	["‘Why?’ she asked. Then left.", ["‘Why?’ she asked.", "Then left."]],
-	["'Why?' She asked.", ["'Why?'", "She asked."]],
-	["Dr. Smith and J. R. Smith saw Fig. 3, No. 5 and (see below.) Next.", ["Dr. Smith and J. R. Smith saw Fig. 3, No. 5 and (see below.)", "Next."]],
-];
-
-describe("sentenceRanges", () => {
-	it.each(SPLITS)("%s", (text, want) => {
-		expect(sentenceRanges(text).map(([a, b]) => text.slice(a, b))).toEqual(
-			want,
-		);
 	});
 });
 
@@ -103,6 +74,8 @@ describe("the contract of extractOccurrences", () => {
 			"Read <textarea>[sample](/x)</textarea> now.",
 			"<div>\n\n[n](/n)\n\n</div>",
 			"<!-- [z](/z) -->",
+			"See ![<b>chart</b>](/plot) here.",
+			"See ![a <repo>][p] here.\n\n[p]: /plot",
 			"Text.[^1]\n\n[^1]: Note.",
 		]) {
 			expect(() => extractOccurrences(md, "writing/x")).toThrow(
