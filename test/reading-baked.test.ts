@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import { readingLinks } from "../src/links";
@@ -11,6 +12,14 @@ describe("src/reading.generated.ts", () => {
 			corpus.index.site,
 		);
 		expect({ points, links }).toEqual(read);
+	});
+
+	it("leaves a current file untouched, so a watcher does not build forever", () => {
+		const file = "src/reading.generated.ts";
+		const before = statSync(file).mtimeMs;
+		const run = spawnSync("node", ["scripts/build-reading.mjs"]);
+		expect(run.status).toBe(0);
+		expect(statSync(file).mtimeMs).toBe(before);
 	});
 
 	it("passes the generator's own check", () => {

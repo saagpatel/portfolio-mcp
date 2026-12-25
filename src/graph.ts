@@ -11,6 +11,9 @@ import type { ReadingLink, ReadingPoint } from "./types";
 
 // ---- the graph ----
 
+/** Orders ids the same way on every machine, whatever its language. */
+const byCode = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 /** The directed links among a set of ids, with both directions indexed. */
 export interface GraphCore {
 	ids: string[]; // sorted
@@ -108,7 +111,7 @@ export function components(core: GraphCore): string[][] {
 		groups.push(group.sort());
 	}
 	return groups.sort(
-		(a, b) => b.length - a.length || (a[0] ?? "").localeCompare(b[0] ?? ""),
+		(a, b) => b.length - a.length || byCode(a[0] ?? "", b[0] ?? ""),
 	);
 }
 
@@ -173,9 +176,7 @@ export function cutPoints(core: GraphCore): CutPoint[] {
 			});
 		}
 	}
-	return result.sort(
-		(a, b) => b.cutsOff - a.cutsOff || a.id.localeCompare(b.id),
-	);
+	return result.sort((a, b) => b.cutsOff - a.cutsOff || byCode(a.id, b.id));
 }
 
 /** The most load-bearing point: the cut point that strands the most others;
@@ -187,7 +188,7 @@ export function hub(core: GraphCore): CutPoint | null {
 		(a, b) =>
 			b.cutsOff - a.cutsOff ||
 			degreeOf(core, b.id) - degreeOf(core, a.id) ||
-			a.id.localeCompare(b.id),
+			byCode(a.id, b.id),
 	)[0] as CutPoint;
 }
 
