@@ -272,7 +272,7 @@ words such as "search", "url" and "update".
 
 ### Stack
 
-Node.js 24.21.0, npm 12.2.0, TypeScript, Cloudflare Workers, and the MCP SDK.
+Node.js 24, npm 12.2.0, TypeScript, Cloudflare Workers, and the MCP SDK.
 
 ### Known risks
 
