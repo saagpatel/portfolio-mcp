@@ -418,6 +418,8 @@ describe("OPERANT rendering", () => {
 });
 
 describe("reading map renderers", () => {
+	const NO_LINK =
+		"no link in the text to or from another essay, note or numbered chapter";
 	const view = createReading(corpus).mapView(
 		"writing/the-handoff",
 		"notes/operant-benchmark",
@@ -505,9 +507,19 @@ describe("reading map renderers", () => {
 		const other = view.points.find((p) => !p.island)?.id ?? "";
 		const { summary } = readingLive(view, { from: lone, to: other });
 		expect(summary).toContain("No path");
-		expect(summary).toContain("has no links in or out");
+		expect(summary).toContain(`has ${NO_LINK}.`);
 		expect(readingLive(view, { from: other, to: other }).summary).toContain(
 			"Pick two different pieces",
+		);
+	});
+
+	it("says which links are counted for the pieces that stand alone", () => {
+		const count = view.islands.length;
+		expect(readingMapSvg(view, path, state)).toContain(
+			`${count} pieces with ${NO_LINK}<`,
+		);
+		expect(readingBody(view, state)).toContain(
+			`These ${count} pieces have ${NO_LINK}.`,
 		);
 	});
 

@@ -45,7 +45,7 @@ SSRF / exfil surface).
 | `show_operant_results` | OPERANT calibration-profile cards plus a playable demo scored with OCS (MCP App); optional `section` |
 | `play_demo` | Play a corpus demo (MCP App). Optional `demo` selects `interleaving` (default) or `failure-museum` |
 | `find_reading_path` | The shortest chain of links joining two essays, notes or book chapters, by document ids `from` and `to`. Each step has its direction ("linked from" when walked against a link), the sentence that holds the link, and the page address. A plain "no path" when they are not joined |
-| `show_reading_map` | The Reading map (MCP App): every essay, note and numbered chapter and the links between them, with start and end pickers (optional `from`, `to`), the path lit with its sentences, the most load-bearing essay, and the pieces that stand alone |
+| `show_reading_map` | The Reading map (MCP App): every essay, note and numbered chapter and the links between them, with start and end pickers (optional `from`, `to`), the path lit with its sentences, the most load-bearing essay, and the pieces that stand alone (no link to or from another essay, note or numbered chapter) |
 
 ## MCP Apps
 

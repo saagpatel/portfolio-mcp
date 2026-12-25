@@ -209,7 +209,7 @@ describe("the reading map view data", () => {
 		if ("error" in other) throw new Error(other.error);
 		expect(other.to).toBe("writing/the-handoff");
 		expect(steps(other.to, other.from)).toBe(farthest(other.to));
-		// A piece with no links still gets a partner, so the view can say "no path".
+		// A piece that stands alone still gets a partner, so the view can say "no path".
 		const alone = reading.mapView(view.islands[0]);
 		if ("error" in alone) throw new Error(alone.error);
 		expect(graph.points.map((p) => p.id)).toContain(alone.to);
