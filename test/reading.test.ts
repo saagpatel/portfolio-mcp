@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
-import { buildReadingGraph } from "./helpers";
 import { createReading, READING_NOTE } from "../src/reading";
+import { buildReadingGraph } from "./helpers";
 
 const reading = createReading(corpus);
 const graph = buildReadingGraph(
@@ -144,18 +144,37 @@ describe("find_reading_path over the real corpus", () => {
 		);
 		expect(unknown).toHaveProperty("error");
 		const close = reading.findPath("handoff", "writing/the-handoff");
-		expect(JSON.stringify(close)).toContain("writing/the-handoff");
+		expect(JSON.stringify(close)).toContain("Did you mean writing/the-handoff");
+		for (const address of [
+			"/writing/the-handoff",
+			"https://saagarpatel.dev/writing/the-handoff",
+		]) {
+			expect(JSON.stringify(reading.mapView(address))).toContain(
+				"Did you mean writing/the-handoff",
+			);
+		}
+		const long = reading.findPath("x".repeat(200_000), "writing/the-handoff");
+		expect(JSON.stringify(long).length).toBeLessThan(400);
 		const excluded = reading.findPath("book/colophon", "writing/the-handoff");
 		expect(JSON.stringify(excluded)).toContain("not part of the reading map");
 		const same = reading.findPath("writing/the-handoff", "writing/the-handoff");
 		expect(same).toHaveProperty("error");
-		expect(reading.findPath("__proto__", "writing/the-handoff")).toHaveProperty(
-			"error",
-		);
+		for (const odd of ["__proto__", "toString"]) {
+			expect(
+				JSON.stringify(reading.findPath(odd, "writing/the-handoff")),
+			).toContain("No document with id");
+		}
 	});
 });
 
 describe("the reading map view data", () => {
+	const steps = (a: string, b: string): number => {
+		const out = reading.findPath(a, b);
+		return "steps" in out ? out.steps.length : 0;
+	};
+	const farthest = (a: string): number =>
+		Math.max(...graph.points.map((p) => (p.id === a ? 0 : steps(a, p.id))));
+
 	it("says it shows only links Saagar wrote, and names the Adjacent reading block", () => {
 		const view = reading.mapView();
 		if ("error" in view) throw new Error(view.error);
@@ -185,11 +204,32 @@ describe("the reading map view data", () => {
 		const half = reading.mapView("writing/the-handoff");
 		if ("error" in half) throw new Error(half.error);
 		expect(half.from).toBe("writing/the-handoff");
-		expect(half.to).not.toBe("");
+		expect(steps(half.from, half.to)).toBe(farthest(half.from));
 		const other = reading.mapView(undefined, "writing/the-handoff");
 		if ("error" in other) throw new Error(other.error);
 		expect(other.to).toBe("writing/the-handoff");
-		expect(other.from).not.toBe("");
+		expect(steps(other.to, other.from)).toBe(farthest(other.to));
+		// A piece with no links still gets a partner, so the view can say "no path".
+		const alone = reading.mapView(view.islands[0]);
+		if ("error" in alone) throw new Error(alone.error);
+		expect(graph.points.map((p) => p.id)).toContain(alone.to);
+	});
+
+	it("gives each point its place and its number of linked pieces", () => {
+		const view = reading.mapView();
+		if ("error" in view) throw new Error(view.error);
+		for (const p of view.points) {
+			const linked = new Set(
+				view.links.flatMap((l) =>
+					l.from === p.id ? [l.to] : l.to === p.id ? [l.from] : [],
+				),
+			);
+			expect(p.links, p.id).toBe(linked.size);
+			expect(p.island, p.id).toBe(linked.size === 0);
+		}
+		const spots = new Set(view.points.map((p) => `${p.x} ${p.y}`));
+		expect(spots.size).toBe(view.points.length);
+		expect(new Set(view.points.map((p) => p.x)).size).toBeGreaterThan(20);
 	});
 
 	it("is byte-identical on every call, so the picture never jumps", () => {
@@ -211,7 +251,7 @@ describe("the reading map view data", () => {
 	it("names the most load-bearing essay from the links", () => {
 		const view = reading.mapView();
 		if ("error" in view) throw new Error(view.error);
-		expect(view.hub?.title).toBeTruthy();
+		expect(view.hub?.id).toMatch(/^writing\//);
 		expect(view.hub?.cuts_off).toBeGreaterThan(0);
 	});
 });
