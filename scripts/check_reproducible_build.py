@@ -128,6 +128,9 @@ def _build(root: Path, commit: str, workdir: Path, label: str, command: str, sub
         ["git", "-C", str(source), "checkout", "--quiet", "--detach", commit], check=True
     )
     cwd = source / subdir if subdir else source
+    if not cwd.resolve().is_relative_to(source.resolve()):
+        print(f"[repro] --subdir {subdir!r} resolves outside the fresh clone", file=sys.stderr)
+        raise SystemExit(2)
     rendered = command.replace("{out}", shlex.quote(str(out)))
     print(f"[repro] build {label}: {rendered}", flush=True)
     result = subprocess.run(rendered, shell=True, cwd=cwd)
@@ -160,6 +163,8 @@ def main(argv: list[str] | None = None) -> int:
     patterns = tuple(args.pattern or DEFAULT_PATTERNS)
     if "{out}" not in args.build:
         parser.error("--build must contain {out}")
+    if args.subdir and (Path(args.subdir).is_absolute() or ".." in Path(args.subdir).parts):
+        parser.error("--subdir must be a relative path inside the clone")
     root = Path(_git(Path.cwd(), "rev-parse", "--show-toplevel"))
     commit = _git(root, "rev-parse", "HEAD")
     dirty = bool(_git(root, "status", "--porcelain", "--untracked-files=no"))

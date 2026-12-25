@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: npm-publish
+  group: npm-publish-${{ github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -47,6 +47,13 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           make check
+
+      # The tagged commit's generated corpus must equal a fresh rebuild from the
+      # pinned portfolio-index commit. The read-only token is scoped to this step.
+      - name: Verify the generated corpus
+        run: npm run corpus:verify
+        env:
+          PORTFOLIO_INDEX_TOKEN: ${{ secrets.PORTFOLIO_INDEX_READ_TOKEN }}
 
       - name: Pack the release tarball from a clean install
         run: |
