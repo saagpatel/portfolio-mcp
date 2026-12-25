@@ -1,0 +1,199 @@
+name: Publish MCP package to npm
+
+# Publishes saagar-portfolio-mcp with npm trusted publishing (OIDC) from a tag.
+# The npm trusted publisher must name this repository, this file name
+# (publish-npm.yml, case-sensitive) and the `npm` environment, and must allow
+# direct publishing with `npm publish`: a new one allows only staged publishing.
+# To release, push a tag named v<version> (three numbers, no prerelease) that matches
+# package.json, on a commit of main whose ci.yml run has passed the corpus check.
+# This file is read from the pushed commit, so it cannot decide who may release. Only
+# settings outside it can: a ruleset on v* tags together with an `npm` environment that
+# admits only v* tags, or an independent reviewer on that environment.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+# One run at a time per tag. A shared group would drop a waiting release when a
+# third tag arrives.
+concurrency:
+  group: npm-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+# Naming the shell turns on pipefail. Without it a failure inside a pipe goes unnoticed.
+defaults:
+  run:
+    shell: bash
+
+# Three jobs, each on its own runner, so that the job that can publish runs no
+# dependency code. None of them holds a secret. ci.yml compares the
+# generated corpus with its private source; build asks GitHub for that result.
+#   test     installs the dependencies and runs the tests.
+#   build    installs from the lock file with install scripts off, builds and
+#            packs. It reports the SHA-256 of the tarball.
+#   publish  holds id-token: write. It checks out nothing and installs and builds
+#            nothing. It takes the tarball from the build job by artifact id,
+#            checks the file listing and the SHA-256, and publishes that file.
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          check-latest: true
+          package-manager-cache: false
+
+      - name: Check MCP package
+        run: |
+          npm ci --no-audit --no-fund
+          make check
+
+  build:
+    name: Pack the release tarball
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read  # the result of the corpus check
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      node: ${{ steps.version.outputs.node }}
+      file: ${{ steps.pack.outputs.file }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      tarball_id: ${{ steps.tarball.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Require a passed corpus check for this commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&branch=main&event=push" \
+            --jq '.workflow_runs[0].id // empty')"
+          test -n "$run" || { echo "::error::ci.yml has no run on main for $commit"; exit 1; }
+          result="$(gh api "repos/$REPO/actions/runs/$run/jobs" \
+            --jq '.jobs[] | select(.name == "corpus-rebuild") | .conclusion // "unfinished"')"
+          test "$result" = success || { echo "::error::corpus-rebuild on main: ${result:-missing}"; exit 1; }
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          check-latest: true
+          package-manager-cache: false
+
+      - name: Require the tag to match package.json
+        id: version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$version is not a stable version"; exit 1; }
+          test "$TAG" = "v$version" || { echo "::error::tag $TAG does not match package version $version"; exit 1; }
+          # .node-version names a release line. Publish gets the exact version used here.
+          node_version="$(node -p process.versions.node)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "node=$node_version" >> "$GITHUB_OUTPUT"
+
+      - name: Pack the tarball from the locked dependencies
+        id: pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:cli
+          mkdir tarball
+          npm pack --pack-destination tarball
+          file="saagar-portfolio-mcp-$VERSION.tgz"
+          test "$(find tarball -mindepth 1 | sort)" = "tarball/$file"
+          sha256="$(sha256sum < "tarball/$file" | cut -d ' ' -f 1)"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: tarball
+        with:
+          name: tarball
+          path: tarball/
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    name: Publish to npm
+    needs: [test, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      id-token: write  # npm trusted publishing and provenance
+    steps:
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ needs.build.outputs.node }}
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Require an npm that supports trusted publishing (11.5.1 or later)
+        run: |
+          npm_version="$(npm --version)"
+          node -e 'const v = process.argv[1].split(".").map(Number);
+            const ok = v[0] > 11 || (v[0] === 11 && (v[1] > 5 || (v[1] === 5 && v[2] >= 1)));
+            if (!ok) { console.error("npm " + process.argv[1] + " is older than 11.5.1"); process.exit(1); }' "$npm_version"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.tarball_id }}
+          path: tarball/
+
+      - name: Require exactly the file the build job recorded
+        env:
+          FILE: ${{ needs.build.outputs.file }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          [[ "$FILE" =~ ^saagar-portfolio-mcp-[0-9A-Za-z.+-]+\.tgz$ ]]
+          [[ "$SHA256" =~ ^[0-9a-f]{64}$ ]]
+          cd tarball
+          # find also lists hidden entries, and a folder or a link is not a file.
+          test "$(find . -mindepth 1 | sort)" = "./$FILE"
+          test -z "$(find . -mindepth 1 ! -type f)"
+          test "$(sha256sum < "$FILE" | cut -d ' ' -f 1)" = "$SHA256"
+
+      # npm reads publishConfig from the tarball before it asks for the publish credential,
+      # and it could name another registry or proxy. So read the package as data first.
+      - name: Require this package, this version and no publish settings of its own
+        env:
+          FILE: ${{ needs.build.outputs.file }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd tarball
+          files="$(printf 'package/%s\n' LICENSE README.md dist/stdio.js package.json)"
+          test "$(tar -tzf "$FILE" | LC_ALL=C sort)" = "$files" || { echo "::error::unexpected files in the package"; exit 1; }
+          tar -xzOf "$FILE" package/package.json | node -e '
+            const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const ok = pkg.name === "saagar-portfolio-mcp" && `v${pkg.version}` === process.env.TAG
+              && !Object.hasOwn(pkg, "publishConfig");
+            if (!ok) { console.error("::error::unexpected name, version or publishConfig"); process.exit(1); }'
+
+      - name: Publish the checked tarball
+        env:
+          FILE: ${{ needs.build.outputs.file }}
+        # No NODE_AUTH_TOKEN: npm exchanges the GitHub OIDC token for a
+        # short-lived publish credential through the trusted publisher.
+        run: npm publish "./tarball/$FILE" --provenance --access public
