@@ -8,6 +8,7 @@ HTTP and stdio.
 - `src/server.ts`: shared tools, resources, and prompts.
 - `src/index.ts` and `src/stdio.ts`: HTTP Worker and stdio transports.
 - `src/corpus.generated.ts`: checked-in, generated public-safe corpus.
+- `src/reading.generated.ts`: the reading graph baked from it; run `npm run build:reading` after a re-bake.
 - `scripts/build-corpus.mjs`: builds the corpus from public index artifacts.
 - `test/`: unit, protocol, corpus-builder, and stdio tests.
 

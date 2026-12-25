@@ -10,6 +10,7 @@ import type { Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { gfm } from "micromark-extension-gfm";
+import { type ReadingGraph, readingGraph } from "./graph";
 import type { DocType, ReadingLink, ReadingPoint } from "./types";
 
 /** The part of a document the graph needs. */
@@ -322,4 +323,13 @@ export function readingLinks(
 		url,
 	}));
 	return { points, links };
+}
+
+/** Read the documents and build the graph: what the baked file is made from. */
+export function buildReadingGraph(
+	docs: readonly GraphDoc[],
+	site: string,
+): ReadingGraph {
+	const { points, links } = readingLinks(docs, site);
+	return readingGraph(points, links);
 }

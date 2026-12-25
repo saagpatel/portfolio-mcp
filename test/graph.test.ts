@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-	buildReadingGraph,
 	components,
 	cutPoints,
 	farthestPair,
@@ -12,6 +11,7 @@ import {
 	reachability,
 	shortestPath,
 } from "../src/graph";
+import { buildReadingGraph } from "../src/links";
 
 const core = (ids: string[], ...pairs: [string, string][]) =>
 	makeCore(ids, pairs);
