@@ -83,9 +83,9 @@ export function sentenceRanges(text: string): Array<[number, number]> {
 			const lower = raw.toLowerCase();
 			if (ABBREVIATIONS.has(lower)) continue;
 			if (NUMBERED.has(lower) && /^\d/.test(next)) continue;
-			// "J. R. Smith": one capital letter is an initial. "Plan B. Then" then
-			// stays whole too: a sentence too long is better than a name cut in two.
-			if (/^\p{Lu}$/u.test(raw) && raw !== "I") continue;
+			// "J. R. Smith", "J.R.R. Tolkien": capital letters are initials. "Plan B.
+			// Then" stays whole too: a sentence too long beats a name cut in two.
+			if (/^(?:\p{Lu}\.)*\p{Lu}$/u.test(raw)) continue;
 			// A list number ("3. Next"), or one after a colon, is not an end.
 			if (/^\d+$/.test(raw) && before.trim() === raw) continue;
 			if (/^\d{1,2}$/.test(raw) && /:\s*$/.test(before.slice(0, -raw.length))) {
@@ -112,10 +112,11 @@ interface Block {
 	spans: Array<{ start: number; end: number; href: string }>;
 }
 
-/** Whether raw HTML opens an anchor. Comments and quoted values do not count. */
+/** Whether raw HTML opens an anchor. Comments, quoted values and elements that
+ * hold plain text do not count. */
 function hasAnchorTag(html: string): boolean {
 	const tag =
-		/<!--[\s\S]*?(?:-->|$)|<([a-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^"'>])*/gi;
+		/<!--[\s\S]*?(?:-->|$)|<(?:textarea|title|script|style)\b[\s\S]*?(?:<\/(?:textarea|title|script|style)|$)|<([a-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^"'>])*/gi;
 	return [...html.matchAll(tag)].some((m) => m[1]?.toLowerCase() === "a");
 }
 
@@ -216,7 +217,7 @@ function unwrapParens(sentence: string): string {
  * The contract, one line each (test/links.test.ts holds each line):
  * - A link is a Markdown link: inline, reference or auto. Images, code and
  *   escaped brackets are not links.
- * - A single capital letter with a period is an initial, so a name is never cut.
+ * - Capital letters with periods are initials, so a name is never cut.
  * - The sentence is the one in the paragraph, heading or table cell holding
  *   the link's first character: plain words, spaces collapsed, a whole
  *   parenthetical unwrapped.
