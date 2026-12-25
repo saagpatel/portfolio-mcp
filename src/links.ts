@@ -6,9 +6,11 @@
 // colophon, preface and afterword, the list pages and About are left out: they
 // link to nearly everything and would turn the picture to mush.
 
-import type { Nodes } from "mdast";
+import type { Nodes as HastNodes } from "hast";
+import { raw } from "hast-util-raw";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
+import { toHast } from "mdast-util-to-hast";
 import { gfm } from "micromark-extension-gfm";
 import type { DocType, ReadingLink, ReadingPoint } from "./types";
 
@@ -126,116 +128,73 @@ interface Block {
 	spans: Array<{ start: number; end: number; href: string }>;
 }
 
-const ENTITIES: Record<string, string> = {
-	amp: "&",
-	lt: "<",
-	gt: ">",
-	quot: '"',
-	apos: "'",
-	nbsp: " ",
-};
-const decode = (s: string): string =>
-	s.replace(/&(#\d+|[a-z]+);/gi, (m, e: string) =>
-		e[0] === "#"
-			? String.fromCodePoint(Number(e.slice(1)))
-			: (ENTITIES[e.toLowerCase()] ?? m),
-	);
+// Elements that start and end a block of words. Everything else is inline.
+const BLOCKS = new Set(
+	"address article aside blockquote caption dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(
+		" ",
+	),
+);
 
-// Raw HTML: comments, scripts and styles, then a tag, then plain text.
-const HTML =
-	/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1\s*>|<(\/?)([a-zA-Z][\w:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>|[^<]+|</g;
-const BLOCKISH =
-	/^(p|div|li|ul|ol|br|hr|h[1-6]|tr|td|th|table|blockquote|section|article|pre)$/;
-const HREF = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i;
-
-/** Flatten phrasing content, or a raw HTML block, into one Block. */
-function readBlock(nodes: readonly Nodes[], defs: Map<string, string>): Block {
-	const block: Block = { text: "", spans: [] };
-	let anchor: { href: string; start: number } | undefined;
-	const add = (s: string): void => {
-		block.text += s.replace(/\s+/g, " ");
-	};
-	const closeAnchor = (): void => {
-		if (anchor) block.spans.push({ ...anchor, end: block.text.length });
-		anchor = undefined;
-	};
-	const html = (raw: string): void => {
-		for (const m of raw.matchAll(HTML)) {
-			const name = m[3]?.toLowerCase();
-			if (name === "a") {
-				closeAnchor();
-				const href = m[2] ? undefined : HREF.exec(m[4]);
-				const value = href?.[1] ?? href?.[2] ?? href?.[3];
-				if (value !== undefined) {
-					anchor = { href: decode(value), start: block.text.length };
-				}
-			} else if (name) {
-				if (BLOCKISH.test(name)) add(" ");
-			} else if (!m[0].startsWith("<!--") && !m[1]) add(decode(m[0]));
-		}
-	};
-	const walk = (n: Nodes): void => {
-		switch (n.type) {
-			case "text":
-			case "inlineCode":
-				add(n.value);
-				break;
-			case "break":
-				add(" ");
-				break;
-			case "image":
-			case "imageReference":
-				add(n.alt ?? "");
-				break;
-			case "html":
-				html(n.value);
-				break;
-			case "link":
-			case "linkReference": {
-				const href = n.type === "link" ? n.url : defs.get(n.identifier);
-				const start = block.text.length;
-				for (const c of n.children) walk(c);
-				if (href !== undefined) {
-					block.spans.push({ start, end: block.text.length, href });
-				}
-				break;
-			}
-			default:
-				if ("children" in n) for (const c of n.children) walk(c);
-		}
-	};
-	for (const n of nodes) walk(n);
-	closeAnchor(); // a browser keeps an unclosed anchor open to the block's end
-	return block;
-}
-
-/** The blocks of a document: paragraphs, headings, table cells and raw HTML. */
+/** The blocks of a document, read from the HTML tree a site would build:
+ * Markdown to HTML, with raw HTML parsed the way a browser parses it. */
 function blocksOf(markdown: string): Block[] {
-	const tree = fromMarkdown(markdown, {
+	const mdast = fromMarkdown(markdown, {
 		extensions: [gfm()],
 		mdastExtensions: [gfmFromMarkdown()],
 	});
-	// A reference works wherever its definition is; the first definition wins.
-	const defs = new Map<string, string>();
-	const find = (n: Nodes): void => {
-		if (n.type === "definition" && !defs.has(n.identifier)) {
-			defs.set(n.identifier, n.url);
-		}
-		if ("children" in n) for (const c of n.children) find(c);
-	};
-	find(tree);
+	const tree = raw(toHast(mdast, { allowDangerousHtml: true }));
 	const out: Block[] = [];
-	const visit = (n: Nodes): void => {
-		if (
-			n.type === "paragraph" ||
-			n.type === "heading" ||
-			n.type === "tableCell"
-		) {
-			out.push(readBlock(n.children, defs));
-		} else if (n.type === "html") out.push(readBlock([n], defs));
-		else if ("children" in n) for (const c of n.children) visit(c);
+	let cur: Block = { text: "", spans: [] };
+	const open: Array<{
+		block: Block;
+		start: number;
+		href: string;
+		done: boolean;
+	}> = [];
+	const close = (a: (typeof open)[number]): void => {
+		a.block.spans.push({
+			start: a.start,
+			end: a.block.text.length,
+			href: a.href,
+		});
+		a.done = true;
 	};
-	visit(tree);
+	const boundary = (): void => {
+		for (const a of open) if (a.block === cur && !a.done) close(a);
+		if (cur.text.trim() || cur.spans.length) {
+			cur.spans.sort((x, y) => x.start - y.start);
+			out.push(cur);
+		}
+		cur = { text: "", spans: [] };
+	};
+	const walk = (n: HastNodes): void => {
+		if (n.type === "text") cur.text += n.value.replace(/\s+/g, " ");
+		else if (n.type === "root") for (const c of n.children) walk(c);
+		else if (n.type === "element") {
+			const tag = n.tagName;
+			const props = n.properties;
+			if (tag === "script" || tag === "style" || tag === "template") return;
+			if (tag === "a" && (props.dataFootnoteRef || props.dataFootnoteBackref))
+				return;
+			if (tag === "br") cur.text += " ";
+			else if (tag === "img") cur.text += String(props.alt ?? "");
+			else {
+				const block = BLOCKS.has(tag);
+				if (block) boundary();
+				const href = tag === "a" ? props.href : undefined;
+				const anchor =
+					typeof href === "string"
+						? { block: cur, start: cur.text.length, href, done: false }
+						: undefined;
+				if (anchor) open.push(anchor);
+				for (const c of n.children) walk(c);
+				if (anchor && !anchor.done) close(anchor);
+				if (block) boundary();
+			}
+		}
+	};
+	walk(tree);
+	boundary();
 	return out;
 }
 
@@ -270,7 +229,7 @@ export function extractOccurrences(markdown: string): Occurrence[] {
 		for (const span of spans) {
 			const range = ranges.find(([, end]) => end > span.start) ?? ranges.at(-1);
 			const own = range ? text.slice(range[0], range[1]) : text;
-			const sentence = unwrapParens(own.trim()) || span.href;
+			const sentence = unwrapParens(own.replace(/\s+/g, " ").trim()) || span.href;
 			found.push({
 				href: span.href,
 				sentence,
