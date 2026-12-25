@@ -4,8 +4,10 @@ name: Publish MCP package to npm
 # The npm trusted publisher must name this repository, this file name
 # (publish-npm.yml, case-sensitive) and the `npm` environment, and must allow
 # direct publishing with `npm publish`: a new one allows only staged publishing.
-# To release, push a tag named v<version> that matches package.json, on a commit that is
-# on main.
+# To release, push a tag named v<version> (three numbers, no prerelease) that matches
+# package.json, on a commit of main whose ci.yml run has passed the corpus check.
+# This file is read from the tagged commit, so it cannot decide who may release. Only a
+# repository ruleset on v* tags, or a reviewer on the `npm` environment, can do that.
 on:
   push:
     tags: ["v*"]
@@ -25,8 +27,8 @@ defaults:
     shell: bash
 
 # Three jobs, each on its own runner, so that no job holds a permission next to
-# code it should not trust. None of them holds a secret. The generated corpus was
-# compared with its private source by ci.yml, on main.
+# code it should not trust. None of them holds a secret. ci.yml compares the
+# generated corpus with its private source; build asks GitHub for that result.
 #   test     installs the dependencies and runs the tests.
 #   build    installs from the lock file with install scripts off, builds and
 #            packs. It reports the SHA-256 of the tarball.
@@ -63,6 +65,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read  # the result of the corpus check
     outputs:
       version: ${{ steps.version.outputs.version }}
       node: ${{ steps.version.outputs.node }}
@@ -73,10 +76,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
 
-      - name: Require a commit that is on main
-        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Require a passed corpus check for this commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$commit&branch=main&event=push" \
+            --jq '.workflow_runs[0].id // empty')"
+          test -n "$run" || { echo "::error::ci.yml has no run on main for $commit"; exit 1; }
+          result="$(gh api "repos/$REPO/actions/runs/$run/jobs" \
+            --jq '.jobs[] | select(.name == "corpus-rebuild") | .conclusion // "unfinished"')"
+          test "$result" = success || { echo "::error::corpus-rebuild on main: ${result:-missing}"; exit 1; }
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -91,6 +103,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version="$(node -p 'require("./package.json").version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$version is not a stable version"; exit 1; }
           test "$TAG" = "v$version" || { echo "::error::tag $TAG does not match package version $version"; exit 1; }
           # .node-version names a release line. Publish gets the exact version used here.
           node_version="$(node -p process.versions.node)"

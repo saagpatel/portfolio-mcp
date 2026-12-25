@@ -224,7 +224,7 @@ moved to a verified replacement endpoint.
 
 ## Publish (Layer 2)
 
-Push a tag `v<version>` that matches `package.json`, on a commit that is on `main`.
+Push a tag `v<version>` that matches `package.json`, on a commit of `main` whose CI has passed.
 `.github/workflows/publish-npm.yml` runs the tests, builds the package and publishes that
 build as `saagar-portfolio-mcp`, with npm provenance.
 
