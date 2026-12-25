@@ -157,6 +157,69 @@ describe("graph algorithms on made-up graphs", () => {
 	});
 });
 
+describe("graph algorithms against counting by hand", () => {
+	// Small random graphs from a fixed seed, each checked the slow way.
+	let seed = 7;
+	const random = () => {
+		seed = (Math.imul(seed, 1_664_525) + 1_013_904_223) >>> 0;
+		return seed / 2 ** 32;
+	};
+	const graphs = Array.from({ length: 300 }, () => {
+		const ids = Array.from({ length: 2 + Math.floor(random() * 7) }, (_, i) =>
+			String.fromCharCode(97 + i),
+		);
+		const pairs = ids.flatMap((a) =>
+			ids.filter(() => random() < 0.18).map((b): [string, string] => [a, b]),
+		);
+		return core(ids, ...pairs);
+	});
+
+	it("finds a path as short as the slow count, along real links", () => {
+		for (const c of graphs) {
+			// Floyd and Warshall: every pair through every middle point.
+			const far = new Map<string, number>();
+			const at = (a: string, b: string) =>
+				a === b ? 0 : (far.get(a + b) ?? Number.POSITIVE_INFINITY);
+			for (const a of c.ids)
+				for (const b of neighbours(c, a)) far.set(a + b, 1);
+			for (const m of c.ids)
+				for (const a of c.ids)
+					for (const b of c.ids)
+						if (at(a, m) + at(m, b) < at(a, b))
+							far.set(a + b, at(a, m) + at(m, b));
+			for (const a of c.ids)
+				for (const b of c.ids) {
+					const path = shortestPath(c, a, b);
+					expect(path ? path.length - 1 : Number.POSITIVE_INFINITY).toBe(
+						at(a, b),
+					);
+					path?.slice(1).forEach((id, i) => {
+						expect(neighbours(c, path[i] as string)).toContain(id);
+					});
+				}
+		}
+	});
+
+	it("finds exactly the points whose removal splits their group", () => {
+		for (const c of graphs) {
+			const slow = c.ids.flatMap((id) => {
+				const group = components(c).find((g) => g.includes(id)) ?? [];
+				const rest = group.filter((other) => other !== id);
+				const links = rest.flatMap((a) =>
+					(c.out.get(a) ?? []).map((b): [string, string] => [a, b]),
+				);
+				const left = components(core(rest, ...links));
+				if (left.length < 2) return [];
+				const cutsOff = rest.length - (left[0]?.length ?? 0);
+				return [{ id, cutsOff, pieces: left.length }];
+			});
+			const byId = <T extends { id: string }>(list: T[]) =>
+				[...list].sort((a, b) => (a.id < b.id ? -1 : 1));
+			expect(byId(cutPoints(c))).toEqual(byId(slow));
+		}
+	});
+});
+
 const doc = (id: string, type: "essay" | "note" | "chapter", body: string) => ({
 	id,
 	type,
@@ -203,5 +266,3 @@ describe("findReadingPath over made-up documents", () => {
 		});
 	});
 });
-
-// ---- every linking sentence in the real corpus ----

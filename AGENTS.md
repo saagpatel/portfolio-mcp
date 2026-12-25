@@ -8,7 +8,7 @@ HTTP and stdio.
 - `src/server.ts`: shared tools, resources, and prompts.
 - `src/index.ts` and `src/stdio.ts`: HTTP Worker and stdio transports.
 - `src/corpus.generated.ts`: checked-in, generated public-safe corpus.
-- `src/reading.generated.ts`: not committed; `npm ci`, `make check`, `wrangler dev` and `wrangler deploy` build it from the corpus (`npm run build:reading`), so the Worker never parses Markdown.
+- `src/reading.generated.ts`: not committed; `make check`, `npm test`, `npm run typecheck`, `npm run build:cli`, `wrangler dev` and `wrangler deploy` build it from the corpus (`npm run build:reading`), so the Worker never parses Markdown.
 - `scripts/build-corpus.mjs`: builds the corpus from public index artifacts.
 - `test/`: unit, protocol, corpus-builder, and stdio tests.
 

@@ -59,8 +59,7 @@ if (process.argv.includes("--check")) {
 	console.log("src/reading.generated.ts is current");
 } else {
 	await writeFile(target, text);
-	// stderr: npm pack --json runs this as "prepare" and parses stdout.
-	console.error(
+	console.log(
 		`wrote ${reading.points.length} points, ${reading.links.length} links`,
 	);
 }

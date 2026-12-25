@@ -116,7 +116,7 @@ src/
   types.ts            corpus + projects + operant shapes
   bm25.ts             dependency-free BM25 + snippet (pure)
   graph.ts            link graph over essays, notes, chapters: paths, islands, cut points (pure)
-  reading.generated.ts the points and links, built from the corpus by npm ci, make check and wrangler (git-ignored)
+  reading.generated.ts the points and links, built from the corpus by make check, npm test, build:cli and wrangler (git-ignored)
   layout.ts           seeded force layout for the reading map (pure)
   links.ts            links between essays, notes, chapters, with the sentence behind each (pure, runs at build time)
   tools.ts            createTools(corpus) -> the tools (pure, injectable)
