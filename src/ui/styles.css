@@ -1035,3 +1035,11 @@ input[type="search"] {
 .op-case .note {
 	margin: 0;
 }
+
+/* ---- reading map ---- */
+
+.rm-note {
+	margin: 0 0 14px;
+	max-width: 72ch;
+	font-size: 13px;
+}

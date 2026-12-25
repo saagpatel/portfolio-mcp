@@ -18,6 +18,7 @@ import {
 const DEFAULT_ENDPOINT = "https://portfolio-mcp.saagar210.workers.dev/mcp";
 const SERVER_NAME = "saagarpatel-portfolio";
 export const EXPECTED_TOOLS = [
+	"find_reading_path",
 	"get_document",
 	"get_operant_results",
 	"get_profile",
@@ -30,6 +31,7 @@ export const EXPECTED_TOOLS = [
 	"show_operant_results",
 	"show_project_gallery",
 	"show_project_timeline",
+	"show_reading_map",
 ];
 
 export function parseArgs(argv) {

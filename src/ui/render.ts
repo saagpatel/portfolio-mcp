@@ -15,6 +15,7 @@ import type {
 	OperantView,
 	ProjectGalleryView,
 	ProjectTimelineView,
+	ReadingMapView,
 } from "../types";
 
 export type GallerySort = "recent" | "name";
@@ -803,4 +804,12 @@ export function demoBody(view: DemoView, state: DemoState): string {
 	return view.demo === "interleaving"
 		? interleavingBody(view, state.il)
 		: museumBody(view, state.museum);
+}
+
+// ---- the reading map ----
+
+export function readingBody(view: ReadingMapView): string {
+	const c = view.counts;
+	return `<header class="head"><div><h1>Reading map</h1><p class="sub">${esc(c.points)} pieces (${esc(c.essays)} essays, ${esc(c.notes)} notes, ${esc(c.chapters)} chapters) joined by ${esc(c.links)} links Saagar wrote. ${esc(c.islands)} stand alone.</p></div></header>
+<p class="note rm-note">${esc(view.note)}</p>`;
 }

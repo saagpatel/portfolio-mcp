@@ -3,6 +3,8 @@
 // postMessage JSON-RPC from window.parent. Type-checked by tsconfig.ui.json.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { corpus } from "../src/corpus";
+import { createReading } from "../src/reading";
 import type {
 	DemoView,
 	GalleryCard,
@@ -725,5 +727,22 @@ describe("MCP App client", () => {
 			await flush();
 			expect(noteText()).toBe("The host didn't open the link.");
 		});
+	});
+
+	it("shows the reading map from a tool result", async () => {
+		const made = createReading(corpus).mapView(
+			"writing/the-handoff",
+			"notes/operant-benchmark",
+		);
+		if ("error" in made) throw new Error(made.error);
+		const { fromHost } = await boot();
+		fromHost(toolResult(made));
+		expect(app()?.querySelector("h1")?.textContent).toBe("Reading map");
+	});
+
+	it("refuses a malformed reading map payload", async () => {
+		const { fromHost } = await boot();
+		fromHost(toolResult({ view: "reading-map", points: "no" }));
+		expect(app()?.textContent).toContain("not a view this app knows");
 	});
 });

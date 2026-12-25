@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
+import { createReading } from "../src/reading";
 import { createTools } from "../src/tools";
 import type {
 	GalleryCard,
@@ -7,6 +8,7 @@ import type {
 	OperantScenario,
 	OperantView,
 	ProjectTimelineView,
+	ReadingMapView,
 } from "../src/types";
 import { appHtml } from "../src/ui/html";
 import {
@@ -21,6 +23,7 @@ import {
 	lifecycleClass,
 	lifecycleOptions,
 	operantBody,
+	readingBody,
 	scoreDemo,
 	timelineBody,
 } from "../src/ui/render";
@@ -408,5 +411,31 @@ describe("OPERANT rendering", () => {
 				{ tab: "profiles", index: 0, answers: {} },
 			),
 		).toBe('<p class="empty">None &lt;b&gt;</p>');
+	});
+});
+
+describe("reading map renderers", () => {
+	const view = createReading(corpus).mapView(
+		"writing/the-handoff",
+		"notes/operant-benchmark",
+	);
+	if ("error" in view) throw new Error(view.error);
+
+	it("renders the title, counts and the note about Adjacent reading", () => {
+		const html = readingBody(view);
+		expect(html).toContain("<h1>Reading map</h1>");
+		expect(html).toContain(`${view.counts.points} pieces`);
+		expect(html).toContain("Adjacent reading");
+	});
+
+	it("escapes the note", () => {
+		const evil: ReadingMapView = { ...view, note: "<script>alert(2)</script>" };
+		expect(readingBody(evil)).not.toContain("<script>alert");
+	});
+
+	it("is part of a self-contained app page", () => {
+		const html = appHtml("reading");
+		expect(html).toContain('data-view="reading"');
+		expect(html).toContain("<title>Reading map</title>");
 	});
 });

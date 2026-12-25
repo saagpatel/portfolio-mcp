@@ -144,7 +144,7 @@ describe("stdio MCP transport", () => {
 			);
 			const listed = await waitFor((message) => message.id === 2);
 			expect(listed.error).toBeUndefined();
-			expect(listed.result?.tools?.length).toBe(12);
+			expect(listed.result?.tools?.length).toBe(14);
 			const httpListed = await httpRpc({
 				jsonrpc: "2.0",
 				id: 2,
