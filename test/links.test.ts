@@ -1,3 +1,4 @@
+import { marked } from "marked";
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import {
@@ -78,71 +79,53 @@ describe("splitSentences", () => {
 	});
 });
 
+const pairs = (md: string) =>
+	extractOccurrences(md).map((o) => [o.href, o.sentence]);
+
+// Each case: a name, the Markdown, and the exact [href, sentence] list.
+// biome-ignore format: one case to a line
+const CASES: Array<[string, string, string[][]]> = [
+	// The five review findings.
+	["reference links", "See [the note][n], [n][] and [n].\n\n[n]: /notes/n", [["/notes/n", "See the note, n and n."], ["/notes/n", "See the note, n and n."], ["/notes/n", "See the note, n and n."]]],
+	["definition after use, first one wins", "[a][x]\n\n[x]: /one\n[x]: /two", [["/one", "a"]]],
+	["autolink", "See <https://saagarpatel.dev/notes/n>.", [["https://saagarpatel.dev/notes/n", "See https://saagarpatel.dev/notes/n."]]],
+	["bare address", "Go to https://saagarpatel.dev/notes/n. Then stop.", [["https://saagarpatel.dev/notes/n", "Go to https://saagarpatel.dev/notes/n."]]],
+	["escaped brackets", "\\[literal](/notes/n) and [real](/r).", [["/r", "[literal](/notes/n) and real."]]],
+	["four-backtick fence holding a three-backtick line", "````md\n```\n[example](/notes/n)\n```\n[more](/m)\n````\n\nSee [real](/r).", [["/r", "See real."]]],
+	["tilde fence and a longer closing run", "~~~\n[x](/c)\n~~~~\n\n[y](/y).", [["/y", "y."]]],
+	["indented code", "Text.\n\n    [x](/code)\n\nThen [y](/y).", [["/y", "Then y."]]],
+	["fence nested in a list and a quote", "- item\n\n  ```\n  [x](/c)\n  ```\n\n> ```\n> [q](/q)\n> ```\n\n[z](/z)", [["/z", "z"]]],
+	["label ends the sentence", "Read [this note.](/notes/n) Then stop.", [["/notes/n", "Read this note."]]],
+	["inline code stays literal", "See [the note](/notes/n) for `<T>` and `**x**`.", [["/notes/n", "See the note for <T> and **x**."]]],
+	["brackets in code spans", "Use `[y](/span)` text. Then [z](/z).", [["/z", "Then z."]]],
+	["soft break in a quote", "> See [this](/notes/n)\n> for context.", [["/notes/n", "See this for context."]]],
+	// Neighbours.
+	["emphasis, strong, strike", "See **[A](/a)**, *[B](/b)* and ~~[C](/c)~~ __now__. Next.", [["/a", "See A, B and C now."], ["/b", "See A, B and C now."], ["/c", "See A, B and C now."]]],
+	["list item with a continuation", "- Read [A](/a) first. Then stop.\n- [B](/b)\n  continued here.\n1. Task [C](/c).", [["/a", "Read A first."], ["/b", "B continued here."], ["/c", "Task C."]]],
+	["table cells", "| Name | Notes |\n|---|---|\n| [A](/a) | The first one, see [B](/b). Not this. |\n", [["/a", "A"], ["/b", "The first one, see B."]]],
+	["heading", "## Start with [A](/a)\n\nBody.", [["/a", "Start with A"]]],
+	["images are not links", "![chart](/a.png) and ![r][ref] here.\n\n[ref]: /r", []],
+	["an image inside a link", "[![the chart](/a.png)](/a)", [["/a", "the chart"]]],
+	["unresolved reference", "See [x][nope] and [y].", []],
+	["html anchors", "See <a href=\"/a\">the *note*</a>. Then <a href='/b'>b</a> or <a class=x href=/c>c</a>.", [["/a", "See the note."], ["/b", "Then b or c."], ["/c", "Then b or c."]]],
+	["html block and comment", "<p>See <a href=\"/a?x=1&amp;y=2\">A</a> here.</p>\n\n<!-- [x](/c) <a href=\"/d\">d</a> -->\n\nEnd.", [["/a?x=1&y=2", "See A here."]]],
+	["two links in one sentence", 'Both [A](/a) and [B](/b "title") matter. Yes.', [["/a", "Both A and B matter."], ["/b", "Both A and B matter."]]],
+	["sentence ends in a quote", "He said “read [this](/a).” Then left.", [["/a", "He said “read this.”"]]],
+	["abbreviations", "Compare Dr. Smith, e.g. [A](/a) and vs. [B](/b), see Fig. 2. Then end.", [["/a", "Compare Dr. Smith, e.g. A and vs. B, see Fig. 2."], ["/b", "Compare Dr. Smith, e.g. A and vs. B, see Fig. 2."]]],
+	["parenthetical sentence", "Before. (The [note](/n) goes deeper.) After.", [["/n", "The note goes deeper."]]],
+	["parentheses inside a sentence", "Seen in (the [note](/n)) here. After.", [["/n", "Seen in (the note) here."]]],
+	["rich text", "See **[Sermons vs. Instruments](/w/s)** and *more* `code`. Then stop. A __bold__ [link](/a) in snake_case.", [["/w/s", "See Sermons vs. Instruments and more code."], ["/a", "A bold link in snake_case."]]],
+];
+
 describe("extractOccurrences", () => {
-	const sentences = (md: string) =>
-		extractOccurrences(md).map((o) => [o.href, o.sentence]);
-
-	it("returns the sentence with the Markdown markers removed", () => {
-		expect(
-			sentences(
-				"Intro line.\n\nSee **[Sermons vs. Instruments](/writing/s)** and *more* `code`. Then stop.",
-			),
-		).toEqual([["/writing/s", "See Sermons vs. Instruments and more code."]]);
-		expect(sentences("A __bold__ [link](/a) in snake_case words.")).toEqual([
-			["/a", "A bold link in snake_case words."],
-		]);
+	it.each(CASES)("%s", (_name, md, want) => {
+		expect(pairs(md)).toEqual(want);
 	});
 
-	it("takes the item for a list link and the cell for a table link", () => {
+	it("marks a sentence that is only the link's words as bare", () => {
 		expect(
-			sentences(
-				"- Read [A](/a) first. Then stop.\n- [B](/b)\n  continued here.\n",
-			),
-		).toEqual([
-			["/a", "Read A first."],
-			["/b", "B continued here."],
-		]);
-		expect(
-			sentences(
-				"| Name | Notes |\n|---|---|\n| [A](/a) | The first one, see [B](/b). Not this. |\n",
-			),
-		).toEqual([
-			["/a", "A"],
-			["/b", "The first one, see B."],
-		]);
-	});
-
-	it("handles quotes, headings, block quotes and two links in a sentence", () => {
-		expect(sentences("He said “read [this](/a).” Then left.")).toEqual([
-			["/a", "He said “read this.”"],
-		]);
-		expect(sentences("## Start with [A](/a)\n\nBody.")).toEqual([
-			["/a", "Start with A"],
-		]);
-		expect(sentences("> Quoted [A](/a) line. More.\n> Next line.")).toEqual([
-			["/a", "Quoted A line."],
-		]);
-		expect(sentences('Both [A](/a) and [B](/b "title") matter. Yes.')).toEqual([
-			["/a", "Both A and B matter."],
-			["/b", "Both A and B matter."],
-		]);
-	});
-
-	it("unwraps a sentence that is one whole parenthetical", () => {
-		expect(sentences("Before. (The [note](/n) goes deeper.) After.")).toEqual([
-			["/n", "The note goes deeper."],
-		]);
-		expect(sentences("Seen in (the [note](/n)) here. After.")).toEqual([
-			["/n", "Seen in (the note) here."],
-		]);
-	});
-
-	it("skips images and fenced code, and brackets inside code spans", () => {
-		expect(
-			sentences(
-				"![chart](/a.png) here.\n\n```\n[x](/code)\n```\n\nUse `[y](/span)` text. Then [z](/z).",
-			),
-		).toEqual([["/z", "Then z."]]);
+			extractOccurrences("[A](/a)\n\nSee [B](/b).").map((o) => o.bare),
+		).toEqual([true, false]);
 	});
 });
 
@@ -222,108 +205,66 @@ describe("readingLinks over made-up documents", () => {
 	});
 });
 
-// ---- every linking sentence in the real corpus ----
+// ---- the real corpus, checked against a second Markdown parser ----
 
-/** Plain text of a Markdown body, one string per block, by a route
- * independent of the extractor: markers are stripped by simple replaces. */
-function plainBlocks(body: string): string[] {
-	const out: string[] = [];
-	let paragraph: string[] = [];
-	let fence = false;
-	const flush = () => {
-		if (paragraph.length) out.push(paragraph.join(" "));
-		paragraph = [];
-	};
-	for (const line of body.split("\n")) {
-		if (/^\s*```/.test(line)) {
-			flush();
-			fence = !fence;
-			continue;
-		}
-		if (fence) continue;
-		if (!line.trim()) {
-			flush();
-			continue;
-		}
-		if (/^\s*([-*+]|\d+[.)]|#|\||>)/.test(line)) flush();
-		paragraph.push(line.trim());
-	}
-	flush();
-	return out.map((block) =>
-		block
-			.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-			.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-			.replace(/^\s*(?:[-*+]|\d+[.)]|#+|>)\s+/, "")
-			.replace(/[*`]/g, "")
-			.replace(/(^|\W)_+|_+(?=\W|$)/g, "$1")
-			.replace(/<[^>]+>/g, "")
-			.replace(/\s+/g, " ")
-			.trim(),
-	);
-}
+const RENDER_HREF = /<a\b[^>]*?\bhref="([^"]*)"/g;
+const decode = (s: string) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+const rendered = new Map<string, string>();
+const render = (md: string) => {
+	if (!rendered.has(md)) rendered.set(md, marked.parse(md, { async: false }));
+	return rendered.get(md) ?? "";
+};
 
-describe("every linking sentence in the corpus", () => {
-	const g = readingLinks(Object.values(corpus.documents), corpus.index.site);
+describe("links in the real corpus", { timeout: 60_000 }, () => {
+	const docs = Object.values(corpus.documents);
+	const g = readingLinks(docs, corpus.index.site);
+	const site = new URL(corpus.index.site).hostname;
 
-	it("is word for word from its source, starts and ends cleanly, and keeps no markers", () => {
-		expect(g.links.length).toBeGreaterThan(0);
-		const problems: string[] = [];
-		for (const link of g.links) {
-			const body = corpus.documents[link.from]?.body_markdown ?? "";
-			const blocks = plainBlocks(body);
-			const where = `${link.from} > ${link.to}: ${link.sentence}`;
-			if (!link.sentence.trim()) problems.push(`empty: ${where}`);
-			if (/[[\]*`<>]|\]\(|\uE000|\uE001|\uE002/.test(link.sentence)) {
-				problems.push(`marker left: ${where}`);
-			}
-			// The words appear in order in one block (a cell or a whole paragraph).
-			// A whole-parenthetical sentence loses only its outer brackets.
-			const block = blocks.find((b) =>
-				b
-					.replace(/\s*\|\s*/g, " | ")
-					.includes(link.sentence.replace(/\s+/g, " ")),
-			);
-			if (!block) {
-				problems.push(`not in source: ${where}`);
-				continue;
-			}
-			const spaced = block.replace(/\s*\|\s*/g, " | ");
-			const at = spaced.indexOf(link.sentence);
-			const before = spaced.slice(0, at).trimEnd();
-			const after = spaced.slice(at + link.sentence.length).trimStart();
-			const startsLikeSentence =
-				/^[\p{Lu}\p{N}"“‘'([]/u.test(link.sentence) || before === "";
-			const endsLikeSentence =
-				/[.!?…"”’)\]:]$/.test(link.sentence) ||
-				after === "" ||
-				after.startsWith("|");
-			if (!startsLikeSentence) problems.push(`bad start: ${where}`);
-			if (!endsLikeSentence) problems.push(`bad end: ${where}`);
-			if (
-				before &&
-				!/[.!?…:"”’)|(\]]$/.test(before) &&
-				!/^[(“"‘]/.test(link.sentence)
-			) {
-				problems.push(`cut mid-sentence at start: ${where}`);
-			}
-			if (
-				after &&
-				!/^[\p{Lu}\p{N}"“‘'([|]/u.test(after) &&
-				// the closing bracket of a whole-parenthetical sentence
-				!(before.endsWith("(") && after.startsWith(")")) &&
-				!/[|]$/.test(spaced.slice(0, at + link.sentence.length))
-			) {
-				problems.push(`cut mid-sentence at end: ${where}`);
-			}
+	it("finds every href the rendered page has, and no other", () => {
+		let total = 0;
+		for (const d of docs) {
+			const rendered = [...render(d.body_markdown).matchAll(RENDER_HREF)]
+				.map((m) => decode(m[1]))
+				.sort();
+			const found = extractOccurrences(d.body_markdown)
+				.map((o) => o.href)
+				.sort();
+			expect(found, d.id).toEqual(rendered);
+			total += found.length;
 		}
-		expect(problems).toEqual([]);
+		expect(total).toBeGreaterThan(1000);
 	});
 
-	it("is the text of a document that really contains the link target", () => {
+	it("makes exactly the links the rendered pages make between points", () => {
+		const points = docs.filter(isReadingPoint);
+		const idAt = new Map(
+			points.map((d) => [normalizeAddress(d.url, d.url, site), d.id]),
+		);
+		const want = new Set<string>();
+		for (const d of points) {
+			for (const m of render(d.body_markdown).matchAll(RENDER_HREF)) {
+				const to = idAt.get(normalizeAddress(decode(m[1]), d.url, site));
+				if (to && to !== d.id) want.add(`${d.id}>${to}`);
+			}
+		}
+		expect(new Set(g.links.map((l) => `${l.from}>${l.to}`))).toEqual(want);
+		expect([g.points.length, g.links.length]).toEqual([76, 74]);
+	});
+
+	it("gives every link a sentence that is plain text from its page", () => {
 		for (const link of g.links) {
-			const body = corpus.documents[link.from]?.body_markdown ?? "";
-			const slug = link.to.split("/").slice(1).join("/");
-			expect(body, `${link.from} > ${link.to}`).toContain(slug);
+			const page = render(corpus.documents[link.from]?.body_markdown ?? "")
+				.replace(/<\/(p|li|h\d|td|th|tr|blockquote|pre)>|<br\s*\/?>/g, " ")
+				.replace(/<[^>]*>/g, "")
+				.replace(/&#39;/g, "'")
+				.replace(/&quot;/g, '"')
+				.replace(/&lt;/g, "<")
+				.replace(/&gt;/g, ">")
+				.replace(/&amp;/g, "&")
+				.replace(/\s+/g, " ");
+			const words = link.sentence.replace(/\s+/g, " ").trim();
+			expect(words, `${link.from} > ${link.to}`).not.toBe("");
+			expect(page).toContain(words);
 		}
 	});
 });
