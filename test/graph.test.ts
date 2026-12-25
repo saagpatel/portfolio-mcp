@@ -11,7 +11,7 @@ import {
 	reachability,
 	shortestPath,
 } from "../src/graph";
-import { buildReadingGraph } from "../src/links";
+import { buildReadingGraph } from "./helpers";
 
 const core = (ids: string[], ...pairs: [string, string][]) =>
 	makeCore(ids, pairs);

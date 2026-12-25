@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import { islands, makeCore } from "../src/graph";
-import { buildReadingGraph } from "../src/links";
+import { buildReadingGraph } from "./helpers";
 import { layoutPoints } from "../src/layout";
 
 const core = (ids: string[], ...pairs: [string, string][]) =>

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import { components, hub, islands, reachability } from "../src/graph";
-import { buildReadingGraph } from "../src/links";
+import { buildReadingGraph } from "./helpers";
 
 // PINNED TO THE CORPUS COMMIT BELOW. This is the one test that states exact
 // counts of the baked corpus. A re-bake PR holds only the pin and the corpus, so

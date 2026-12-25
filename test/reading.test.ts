@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
-import { buildReadingGraph } from "../src/links";
+import { buildReadingGraph } from "./helpers";
 import { createReading, READING_NOTE } from "../src/reading";
 
 const reading = createReading(corpus);
