@@ -1294,6 +1294,10 @@ input[type="search"] {
 	color: var(--text-2);
 }
 
+.rm-h3 .count {
+	color: var(--text-2);
+}
+
 .rm-lone-list {
 	list-style: none;
 	margin: 0;
