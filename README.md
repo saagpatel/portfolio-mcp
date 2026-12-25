@@ -76,7 +76,7 @@ Ties between equally short paths break the same way every time: at each step a
 forward link is taken before a backward one, then the smaller id. Each step
 carries the sentence that holds the link, word for word with the Markdown
 markers removed. The picture's positions come from a seeded force layout
-(`src/layout.ts`), so it never jumps, and below 480 pixels wide the view falls
+(`src/layout.ts`), so it never jumps, and below 640 pixels wide the view falls
 back to the pickers and the list of steps. The map shows only links Saagar
 wrote; the site also shows an "Adjacent reading" block on each essay and note,
 picked by word similarity, which is not part of it. The exact counts of the

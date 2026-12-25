@@ -748,12 +748,15 @@ describe("MCP App client", () => {
 		expect(initial).toBeGreaterThan(0);
 
 		// A picker change finds a new path in the page and keeps focus on the picker.
+		// The announced paragraph stays the same element, or it would not be read out.
+		const announced = document.querySelector('[role="status"][aria-live]');
 		to.focus();
 		to.value = "writing/auditing-the-auditor";
 		to.dispatchEvent(new Event("change", { bubbles: true }));
 		expect(document.getElementById("rm-to")).toBe(to);
 		expect(document.activeElement).toBe(to);
-		expect(document.querySelector(".rm-summary")?.textContent).toMatch(/step/);
+		expect(document.querySelector(".rm-summary")).toBe(announced);
+		expect(announced?.textContent).toMatch(/step/);
 
 		// Swap exchanges the two pickers.
 		document.querySelector<HTMLElement>("[data-rm-swap]")?.click();

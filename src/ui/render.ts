@@ -991,8 +991,12 @@ ${loneCaption}
 </svg>`;
 }
 
-/** The part that changes with the pickers: summary, picture, steps. */
-export function readingLive(view: ReadingMapView, state: ReadingState): string {
+/** The parts that change with the pickers. The summary goes into a paragraph
+ * that stays on the page, because screen readers skip a new live region. */
+export function readingLive(
+	view: ReadingMapView,
+	state: ReadingState,
+): { summary: string; rest: string } {
 	const byId = new Map(view.points.map((p) => [p.id, p]));
 	const a = byId.get(state.from);
 	const b = byId.get(state.to);
@@ -1020,9 +1024,9 @@ export function readingLive(view: ReadingMapView, state: ReadingState): string {
 			? `No path. “${esc(alone.join("” and “"))}” ${alone.length === 1 ? "has" : "have"} no links in or out in the text.`
 			: `No path: “${esc(a.title)}” and “${esc(b.title)}” are not joined by links Saagar wrote, in either direction.`;
 	}
-	return `<p class="rm-summary" role="status" aria-live="polite">${summary}</p>
-<div class="rm-map"><p class="shown rm-hint">Click a point to make it the end of the path.</p>${readingMapSvg(view, path, state)}</div>
+	const rest = `<div class="rm-map"><p class="shown rm-hint">Click a point to make it the end of the path.</p>${readingMapSvg(view, path, state)}</div>
 ${steps}`;
+	return { summary, rest };
 }
 
 function readingTail(view: ReadingMapView): string {
@@ -1049,6 +1053,7 @@ function readingTail(view: ReadingMapView): string {
 
 export function readingBody(view: ReadingMapView, state: ReadingState): string {
 	const c = view.counts;
+	const live = readingLive(view, state);
 	return `<header class="head"><div><h1>Reading map</h1><p class="sub">${esc(c.points)} pieces (${esc(c.essays)} essays, ${esc(c.notes)} notes, ${esc(c.chapters)} chapters) joined by ${esc(c.links)} links Saagar wrote. ${esc(c.islands)} stand alone.</p></div></header>
 <p class="note rm-note">${esc(view.note)}</p>
 <div class="controls rm-controls">
@@ -1056,6 +1061,7 @@ export function readingBody(view: ReadingMapView, state: ReadingState): string {
 <button type="button" class="chip rm-swap" data-rm-swap="1" aria-label="Swap start and end">⇄ Swap</button>
 <label class="sort" for="rm-to">To <select id="rm-to">${readingOptions(view, state.to)}</select></label>
 </div>
-<div id="rm-live">${readingLive(view, state)}</div>
+<p id="rm-summary" class="rm-summary" role="status" aria-live="polite">${live.summary}</p>
+<div id="rm-live">${live.rest}</div>
 ${readingTail(view)}`;
 }

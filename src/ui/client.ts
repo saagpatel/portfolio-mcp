@@ -284,9 +284,12 @@ export function startApp(): () => void {
 	};
 
 	function drawReadingLive(): void {
+		const summary = document.getElementById("rm-summary");
 		const live = document.getElementById("rm-live");
-		if (live && reading.view) {
-			live.innerHTML = readingLive(reading.view, reading.state);
+		if (summary && live && reading.view) {
+			const next = readingLive(reading.view, reading.state);
+			summary.innerHTML = next.summary;
+			live.innerHTML = next.rest;
 		}
 	}
 

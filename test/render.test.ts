@@ -448,11 +448,19 @@ describe("reading map renderers", () => {
 		}
 	});
 
-	it("labels a backward step as linked from, and a forward one as links to", () => {
-		const html = readingLive(view, state);
-		const dirs = path.steps.map((s) => s.direction);
-		expect(html.includes("is linked from")).toBe(dirs.includes("backward"));
-		expect(html.includes("links to")).toBe(dirs.includes("forward"));
+	it("words each step by its own direction", () => {
+		const steps = [
+			...readingLive(view, state).rest.matchAll(
+				/data-direction="(\w+)">[\s\S]*?class="rm-dir">([^<]*)</g,
+			),
+		].map((m) => [m[1], m[2]]);
+		expect(steps).toEqual(
+			path.steps.map((s) => [
+				s.direction,
+				s.direction === "forward" ? "links to" : "is linked from",
+			]),
+		);
+		expect(new Set(steps.map((s) => s[0])).size).toBe(2);
 	});
 
 	it("has a text equivalent for the picture and labels only the path and the hub", () => {
@@ -495,19 +503,26 @@ describe("reading map renderers", () => {
 	it("says no path plainly, and says when a piece stands alone", () => {
 		const lone = view.islands[0] ?? "";
 		const other = view.points.find((p) => !p.island)?.id ?? "";
-		const html = readingLive(view, { from: lone, to: other });
-		expect(html).toContain("No path");
-		expect(html).toContain("no links in or out");
-		expect(readingLive(view, { from: other, to: other })).toContain(
+		const { summary } = readingLive(view, { from: lone, to: other });
+		expect(summary).toContain("No path");
+		expect(summary).toContain("has no links in or out");
+		expect(readingLive(view, { from: other, to: other }).summary).toContain(
 			"Pick two different pieces",
 		);
 	});
 
-	it("escapes titles and sentences", () => {
+	it("escapes the note, titles, addresses and sentences", () => {
 		const evil: ReadingMapView = {
 			...view,
+			note: "<script>alert(3)</script>",
 			points: view.points.map((p, i) =>
-				i === 0 ? { ...p, title: '<img src=x onerror="alert(1)">' } : p,
+				i === 0
+					? {
+							...p,
+							title: '<img src=x onerror="alert(1)">',
+							url: 'https://x.dev/"><img src=x>',
+						}
+					: p,
 			),
 			links: view.links.map((l, i) =>
 				i === 0 ? { ...l, sentence: "<script>alert(2)</script>" } : l,
@@ -520,6 +535,9 @@ describe("reading map renderers", () => {
 		});
 		expect(html).not.toContain("<img src=x");
 		expect(html).not.toContain("<script>alert");
+		const links = html.match(/<a [^>]*>/g) ?? [];
+		expect(links.length).toBeGreaterThan(0);
+		for (const a of links) expect(a).toContain('rel="noopener noreferrer"');
 	});
 
 	it("is part of a self-contained app page", () => {
