@@ -79,8 +79,10 @@ markers removed. Positions come from a seeded force layout
 (`src/layout.ts`), so they never change between calls. The map shows only links Saagar
 wrote; the site also shows an "Adjacent reading" block on each essay and note,
 picked by word similarity, which is not part of it. The exact counts of the
-current corpus are pinned in one test, `test/reading-corpus-pin.test.ts`, which
-says how to update it after a re-bake.
+current corpus are pinned in one test, `test/reading-corpus-pin.test.ts`, to the
+corpus commit they were read from; it is skipped once the corpus moves on, and the
+next ordinary PR updates the pin. The links are read at build time into a
+git-ignored `src/reading.generated.ts`, so the Worker carries no Markdown parser.
 
 `play_demo` rebuilds only the site demos whose mechanics are fully described in
 their own public corpus pages (`src/demos.ts`). `interleaving` is the Interleaving
