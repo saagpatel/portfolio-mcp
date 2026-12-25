@@ -3,7 +3,6 @@
 // wrote in the text; every step carries the sentence that holds the link.
 
 import {
-	buildReadingGraph,
 	components,
 	farthestPair,
 	findReadingPath,
@@ -11,8 +10,13 @@ import {
 	islands,
 	neighbours,
 	reachability,
+	readingGraph,
 } from "./graph";
 import { layoutPoints, MAP_MAIN_HEIGHT, MAP_WIDTH, mapHeight } from "./layout";
+import {
+	links as bakedLinks,
+	points as bakedPoints,
+} from "./reading.generated";
 import type {
 	Corpus,
 	ReadingMapPoint,
@@ -58,10 +62,7 @@ export function createReading(corpus: Corpus) {
 	let cache: ReturnType<typeof build> | undefined;
 
 	function build() {
-		const graph = buildReadingGraph(
-			Object.values(corpus.documents),
-			corpus.index.site,
-		);
+		const graph = readingGraph(bakedPoints, bakedLinks); // baked, see scripts/build-reading.mjs
 		const byId = new Map(graph.points.map((p) => [p.id, p]));
 		return { ...graph, byId, positions: layoutPoints(graph.core) };
 	}
