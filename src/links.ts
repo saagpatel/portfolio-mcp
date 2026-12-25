@@ -177,7 +177,8 @@ function unwrapParens(sentence: string): string {
  *   parenthetical unwrapped.
  * - A link is bare when its sentence has no words outside the link's own.
  * - An image gives its alt text to the sentence; a placeholder gives none.
- * - Sentences are cut by the rules in sentences.ts.
+ * - Sentences are cut by the rules in sentences.ts, but never inside a link of
+ *   up to 100 characters: a title may hold a full stop.
  * - Any other raw HTML, a tag in an image's text, or a footnote, throws,
  *   naming the document. */
 export function extractOccurrences(
@@ -191,7 +192,16 @@ export function extractOccurrences(
 			.trim()
 			.toLowerCase();
 	for (const { text, spans } of blocksOf(markdown, name)) {
-		const ranges = sentenceRanges(text);
+		// A stop inside a short link is part of a title. A longer one is a card.
+		const titles = spans.filter((s) => s.end - s.start <= 100);
+		const ranges: Array<[number, number]> = [];
+		for (const [from, to] of sentenceRanges(text)) {
+			const last = ranges.at(-1);
+			const cut = last?.[1] ?? 0;
+			if (last && titles.some((s) => s.start < cut && cut < s.end))
+				last[1] = to;
+			else ranges.push([from, to]);
+		}
 		for (const span of spans) {
 			const range = ranges.find(([, end]) => end > span.start) ?? ranges.at(-1);
 			const [from, to] = range ?? [0, text.length];
