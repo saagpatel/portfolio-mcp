@@ -61,10 +61,8 @@ export function normalizeAddress(
 
 // ---- finding links and the sentence behind each ----
 
-// The Markdown is parsed (CommonMark plus GFM, the flavour the site is built
-// from). Each paragraph, heading and table cell is flattened to its visible
-// words, with the character range of every link, and the sentence around a link
-// is cut from those words by offset: nothing is marked inside the text.
+// The Markdown is parsed (CommonMark plus GFM) and read as blocks of visible
+// words with the character range of each link; sentences are cut by offset.
 
 /** Words that end in a period without ending a sentence. */
 const ABBREVIATIONS = new Set(
@@ -104,6 +102,10 @@ export function sentenceRanges(text: string): Array<[number, number]> {
 			}
 			// A bare list number such as "3. Next" is not the end of a sentence.
 			if (/^\d+$/.test(raw) && before.trim() === raw) continue;
+			// So is the number of an item in a list that follows a colon.
+			if (/^\d{1,2}$/.test(raw) && /:\s*$/.test(before.slice(0, -raw.length))) {
+				continue;
+			}
 		}
 		out.push([start, end]);
 		start = end + m[3].length;
@@ -128,6 +130,7 @@ export interface Occurrence {
 interface Block {
 	text: string;
 	spans: Array<{ start: number; end: number; href: string }>;
+	images: number[]; // where in the text each image sat
 }
 
 // Elements that start and end a block of words. Everything else is inline.
@@ -150,22 +153,20 @@ function blocksOf(markdown: string): Block[] {
 	});
 	const tree = fromHtml(page, { fragment: true });
 	const out: Block[] = [];
-	let cur: Block = { text: "", spans: [] };
-	// The anchors still open, each with the block it is in and where it began
-	// there. An anchor can span blocks; it is one link, set in the first block
-	// that has anything of it to see.
+	let cur: Block = { text: "", spans: [], images: [] };
+	// Anchors still open, with their block and where they began in it.
 	const open: Array<{
 		block: Block;
 		start: number;
 		href: string;
 		seen: boolean;
-		image: boolean;
 	}> = [];
-	const hasImage = (n: HastNodes): boolean =>
-		n.type === "element" && (n.tagName === "img" || n.children.some(hasImage));
 	const flush = (a: (typeof open)[number]): void => {
 		const { block, start, href } = a;
-		if (!a.seen && (block.text.slice(start).trim() || a.image)) {
+		if (
+			!a.seen &&
+			(block.text.slice(start).trim() || block.images.some((i) => i >= start))
+		) {
 			block.spans.push({ start, end: block.text.length, href });
 			a.seen = true;
 		}
@@ -176,7 +177,7 @@ function blocksOf(markdown: string): Block[] {
 			cur.spans.sort((x, y) => x.start - y.start);
 			out.push(cur);
 		}
-		cur = { text: "", spans: [] };
+		cur = { text: "", spans: [], images: [] };
 		for (const a of open) {
 			a.block = cur;
 			a.start = 0;
@@ -189,11 +190,17 @@ function blocksOf(markdown: string): Block[] {
 			const tag = n.tagName;
 			const props = n.properties;
 			if (tag === "script" || tag === "style" || tag === "template") return;
-			if (tag === "a" && (props.dataFootnoteRef || props.dataFootnoteBackref))
+			if (
+				tag === "a" &&
+				(props.dataFootnoteRef !== undefined ||
+					props.dataFootnoteBackref !== undefined)
+			)
 				return;
 			if (tag === "br") cur.text += " ";
-			else if (tag === "img") cur.text += String(props.alt ?? "");
-			else {
+			else if (tag === "img") {
+				cur.images.push(cur.text.length);
+				cur.text += String(props.alt ?? "");
+			} else {
 				const block = BLOCKS.has(tag);
 				if (block) boundary();
 				const href = tag === "a" ? props.href : undefined;
@@ -204,7 +211,6 @@ function blocksOf(markdown: string): Block[] {
 								start: cur.text.length,
 								href,
 								seen: false,
-								image: hasImage(n),
 							}
 						: undefined;
 				if (anchor) open.push(anchor);
@@ -239,8 +245,20 @@ function unwrapParens(sentence: string): string {
 	return `${close.slice(1, -1).trim()}${tail}`;
 }
 
-/** Every link in a Markdown body, in order, with the sentence it sits in:
- * the visible words, with the Markdown markers removed. */
+/** Every link in a Markdown body, in order, with the sentence it sits in.
+ * The contract, one line each (tests in test/links.test.ts hold each line):
+ * - A link is an anchor with an href and something to see (words or an image)
+ *   in the page a browser builds: Markdown, reference, auto and raw HTML links
+ *   count; code, escaped brackets, comments, scripts and styles do not.
+ * - An anchor that spans blocks is one link, set in the first block with
+ *   something of it to see.
+ * - The sentence is the one in that block holding the link's first character:
+ *   plain words, spaces collapsed, an all-parenthetical sentence unwrapped.
+ * - It is bare when the sentence has no words outside the link's own words.
+ * - Generated anchors (footnote reference and back reference) and anchors with
+ *   nothing to see are skipped.
+ * - An image gives its alt text to the sentence, is never a link itself, and
+ *   counts as something to see inside an anchor. */
 export function extractOccurrences(markdown: string): Occurrence[] {
 	const found: Occurrence[] = [];
 	const plain = (s: string) =>
@@ -252,13 +270,18 @@ export function extractOccurrences(markdown: string): Occurrence[] {
 		const ranges = sentenceRanges(text);
 		for (const span of spans) {
 			const range = ranges.find(([, end]) => end > span.start) ?? ranges.at(-1);
-			const own = range ? text.slice(range[0], range[1]) : text;
+			const [from, to] = range ?? [0, text.length];
+			const own = text.slice(from, to);
+			// What the sentence says outside the link's own words.
+			const outside =
+				text.slice(from, Math.min(to, span.start)) +
+				text.slice(Math.max(from, span.end), to);
 			const sentence =
 				unwrapParens(own.replace(/\s+/g, " ").trim()) || span.href;
 			found.push({
 				href: span.href,
 				sentence,
-				bare: plain(sentence) === plain(text.slice(span.start, span.end)),
+				bare: plain(outside) === "",
 			});
 		}
 	}
