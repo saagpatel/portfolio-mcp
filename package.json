@@ -61,15 +61,15 @@
 		"dist"
 	],
 	"dependencies": {
-		"@modelcontextprotocol/sdk": "1.32.2",
+		"@modelcontextprotocol/sdk": "1.32.3",
 		"zod": "^4"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.5.15",
+		"@biomejs/biome": "2.6.11",
 		"@cloudflare/workers-types": "^5",
 		"@types/mdast": "4.0.4",
 		"@types/node": "24.19.2",
-		"esbuild": "0.28.1",
+		"esbuild": "0.28.2",
 		"happy-dom": "21.0.4",
 		"marked": "18.4.4",
 		"mdast-util-from-markdown": "2.1.0",
@@ -78,7 +78,7 @@
 		"saagar-mcp-kit": "git+https://github.com/saagpatel/mcp-kit.git#64e281fe32a3915ffe0afb5bbf080dbdc9095c98",
 		"typescript": "^7",
 		"vite": "8.4.5",
-		"vitest": "5.0.3",
+		"vitest": "5.1.2",
 		"wrangler": "^4"
 	},
 	"overrides": {
