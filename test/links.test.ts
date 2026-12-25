@@ -68,7 +68,7 @@ const CONTRACT: Array<[string, string, Array<[string, string, boolean]>]> = [
 	// A link is a Markdown link: inline, reference or auto.
 	["kinds of link", "[a](/a), [b][r] and <https://x.dev/c>.\n\n[r]: /b", [["/a", "a, b and https://x.dev/c.", false], ["/b", "a, b and https://x.dev/c.", false], ["https://x.dev/c", "a, b and https://x.dev/c.", false]]],
 	["a definition after use, the first wins", "[a][x]\n\n[x]: /one\n[x]: /two", [["/one", "a", true]]],
-	["not links", "`[x](/x)` \\[y](/y) ![i](/i.png) [u][nope] <!-- [z](/z) -->\n\n    [c](/code)\n\n```\n[f](/fence)\n```\n\n````\n```\n[g](/g)\n```\n````", []],
+	["not links", "`[x](/x)` \\[y](/y) ![i](/i.png) [u][nope]\n\n    [c](/code)\n\n```\n[f](/fence)\n```\n\n````\n```\n[g](/g)\n```\n````", []],
 	["links inside emphasis and code", "**[*a* `b`](/a)** and *see [c](/c)*.", [["/a", "a b and see c.", false], ["/c", "a b and see c.", false]]],
 	// The sentence is the one in the paragraph, heading or cell with the link's first character.
 	["its own sentence, not the paragraph or the label", "Start. Read [the note](/n). Stop.", [["/n", "Read the note.", false]]],
@@ -87,6 +87,7 @@ const CONTRACT: Array<[string, string, Array<[string, string, boolean]>]> = [
 	["an image in a sentence", "![chart](/c.png) and [a](/a)", [["/a", "chart and a", false]]],
 	["an image as the link, with and without alt text", "[![the chart](/c.png)](/a)\n\n[![](/d.png)](/b)", [["/a", "the chart", true], ["/b", "/b", true]]],
 	["a placeholder is no text", "Use <repo> and <owner/name> with [a](/a).", [["/a", "Use and <owner/name> with a.", false]]],
+	["a sentence that starts with a lowercase name", "Setup finished. [iOS](/a) does the rest, e.g. this, etc. and so on.", [["/a", "iOS does the rest, e.g. this, etc. and so on.", false]]],
 ];
 
 describe("the contract of extractOccurrences", () => {
@@ -96,22 +97,19 @@ describe("the contract of extractOccurrences", () => {
 		).toEqual(want);
 	});
 
-	it("refuses a raw HTML anchor or a footnote, naming the document", () => {
+	it("refuses raw HTML and footnotes, naming the document, but not placeholders", () => {
 		for (const md of [
 			'See <a href="/n">n</a>.',
-			"<div>\n<a href=/n>n</a>\n</div>",
-			'<div title="a > b"><a\nhref="/n">n</a></div>',
+			"Read <textarea>[sample](/x)</textarea> now.",
+			"<div>\n\n[n](/n)\n\n</div>",
+			"<!-- [z](/z) -->",
 			"Text.[^1]\n\n[^1]: Note.",
 		]) {
 			expect(() => extractOccurrences(md, "writing/x")).toThrow(
-				/writing\/x.*write a Markdown link/,
+				/^writing\/x has .*; write it in Markdown instead$/,
 			);
 		}
-		expect(() =>
-			extractOccurrences(
-				'<article>x</article> <repo>\n\n<!-- Old: <a href="/n">n</a> -->\n\n<div title="<a href=/n>">x</div>\n\n<textarea>Copy <a href="/n"> here</textarea>',
-			),
-		).not.toThrow();
+		expect(() => extractOccurrences("Run it in <repo>/<stack>.")).not.toThrow();
 	});
 });
 
