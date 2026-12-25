@@ -966,7 +966,8 @@ export function readingMapSvg(
 			!placed.some(
 				(o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0,
 			);
-		const candidates = [-10, 20, -30, 40, -50, 60].flatMap((drop) =>
+		const drops = [-10, 20, -30, 40, -50, 60, -70, 80, -90, 100];
+		const candidates = drops.flatMap((drop) =>
 			[preferLeft, !preferLeft].map((left) => box(left, drop)),
 		);
 		const chosen =
