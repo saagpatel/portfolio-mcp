@@ -3,7 +3,7 @@
 
 import { APP_CSS, APP_SCRIPT } from "./app.generated";
 
-export type AppView = "gallery" | "timeline" | "operant" | "demos";
+export type AppView = "gallery" | "timeline" | "operant" | "demos" | "reading";
 
 export const APP_MIME_TYPE = "text/html;profile=mcp-app";
 
@@ -12,6 +12,7 @@ const TITLES: Record<AppView, string> = {
 	timeline: "Project timeline",
 	operant: "OPERANT results",
 	demos: "Portfolio demos",
+	reading: "Reading map",
 };
 
 const LOADING: Record<AppView, string> = {
@@ -19,6 +20,7 @@ const LOADING: Record<AppView, string> = {
 	timeline: "Loading the project timeline…",
 	operant: "Loading OPERANT results…",
 	demos: "Loading the demo…",
+	reading: "Loading the reading map…",
 };
 
 /** Keep inline code from closing its own <script>/<style> element early. */

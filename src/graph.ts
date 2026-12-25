@@ -179,10 +179,13 @@ export function cutPoints(core: GraphCore): CutPoint[] {
 	return result.sort((a, b) => b.cutsOff - a.cutsOff || byCode(a.id, b.id));
 }
 
-/** The most load-bearing point: the cut point that strands the most others;
- * a tie goes to the one with more links, then the smaller id. */
-export function hub(core: GraphCore): CutPoint | null {
-	const cuts = cutPoints(core);
+/** The most load-bearing of the given points: the cut point that strands the
+ * most others; a tie goes to the one with more links, then the smaller id. */
+export function hub(
+	core: GraphCore,
+	among: readonly string[] = core.ids,
+): CutPoint | null {
+	const cuts = cutPoints(core).filter((c) => among.includes(c.id));
 	if (!cuts.length) return null;
 	return [...cuts].sort(
 		(a, b) =>

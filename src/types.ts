@@ -366,3 +366,35 @@ export type ReadingPoint = {
 /** One link Saagar wrote, with the sentence it sits in (words as written,
  * Markdown markers removed). */
 export type ReadingLink = { from: string; to: string; sentence: string };
+
+export type ReadingMapPoint = ReadingPoint & {
+	/** Seeded layout position in the frame; lone points sit in rows below. */
+	x: number;
+	y: number;
+	links: number; // links in either direction
+	island: boolean;
+};
+
+export type ReadingMapView = {
+	view: "reading-map";
+	note: string;
+	counts: {
+		points: number;
+		links: number;
+		islands: number;
+		essays: number;
+		notes: number;
+		chapters: number;
+		/** Essay pairs joined when links are walked either way, out of all pairs. */
+		essay_pairs: number;
+		essay_pairs_joined: number;
+	};
+	frame: { width: number; height: number; main_height: number };
+	points: ReadingMapPoint[];
+	links: ReadingLink[];
+	islands: string[]; // ids, sorted
+	hub: { id: string; title: string; cuts_off: number } | null;
+	/** What the pickers start on. */
+	from: string;
+	to: string;
+};

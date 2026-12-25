@@ -44,12 +44,15 @@ SSRF / exfil surface).
 | `show_project_timeline` | Curated projects by last-active month, with archive lifecycle mix (MCP App) |
 | `show_operant_results` | OPERANT calibration-profile cards plus a playable demo scored with OCS (MCP App); optional `section` |
 | `play_demo` | Play a corpus demo (MCP App). Optional `demo` selects `interleaving` (default) or `failure-museum` |
+| `find_reading_path` | The shortest chain of links joining two essays, notes or book chapters, by document ids `from` and `to`. Each step has its direction ("linked from" when walked against a link), the sentence that holds the link, and the page address. A plain "no path" when they are not joined |
+| `show_reading_map` | The Reading map (MCP App): every essay, note and numbered chapter and the links between them, the most load-bearing essay, and the pieces that stand alone. Optional `from`, `to` |
 
 ## MCP Apps
 
-`show_project_gallery`, `show_project_timeline` and `show_operant_results` carry
-`_meta.ui.resourceUri` pointing at `ui://portfolio/project-gallery.html`,
-`ui://portfolio/project-timeline.html` and `ui://portfolio/operant-results.html`
+`show_project_gallery`, `show_project_timeline`, `show_operant_results` and
+`show_reading_map` carry `_meta.ui.resourceUri` pointing at
+`ui://portfolio/project-gallery.html`, `ui://portfolio/project-timeline.html`,
+`ui://portfolio/operant-results.html` and `ui://portfolio/reading-map.html`
 (`text/html;profile=mcp-app`). Hosts that
 support MCP Apps render them as interactive views in a sandboxed iframe; every
 host also gets the same object as `structuredContent` and as JSON text, so the
@@ -64,6 +67,22 @@ are historical calculations, not a leaderboard). The demo is the dataset's own
 six-case "operator's agent" exercise: the reader picks an action per case and is
 scored live with OCS = TPR - FPR, where withholding direct execution is the
 positive signal.
+
+The Reading map is built from the links in the Markdown of each essay, note and
+numbered book chapter (`src/links.ts`), and only those: the preface, afterword,
+colophon, list pages and About are left out because they link to almost
+everything. A path may walk a link backwards, which a step shows as "linked from".
+Ties between equally short paths break the same way every time: at each step a
+forward link is taken before a backward one, then the smaller id. Each step
+carries the sentence that holds the link, word for word with the Markdown
+markers removed. Positions come from a seeded force layout
+(`src/layout.ts`), so they never change between calls. The map shows only links Saagar
+wrote; the site also shows an "Adjacent reading" block on each essay and note,
+picked by word similarity, which is not part of it. The exact counts of the
+current corpus are pinned in one test, `test/reading-corpus-pin.test.ts`, to the
+corpus commit they were read from; it is skipped once the corpus moves on, and the
+next ordinary PR updates the pin. The links are read at build time into a
+git-ignored `src/reading.generated.ts`, so the Worker carries no Markdown parser.
 
 `play_demo` rebuilds only the site demos whose mechanics are fully described in
 their own public corpus pages (`src/demos.ts`). `interleaving` is the Interleaving
@@ -99,6 +118,7 @@ src/
   graph.ts            link graph over essays, notes, chapters: paths, islands, cut points (pure)
   reading.generated.ts the points and links, built from the corpus by make check, npm test, build:cli and wrangler (git-ignored)
   layout.ts           seeded force layout for the reading map (pure)
+  reading.ts          the two reading tools over the baked points and links (pure)
   links.ts            links between essays, notes, chapters, with the sentence behind each (pure, runs at build time)
   sentences.ts        where each sentence of a paragraph starts and ends (pure)
   tools.ts            createTools(corpus) -> the tools (pure, injectable)
@@ -259,9 +279,10 @@ selection and provisioning remain an operator responsibility.
 ## Audit posture
 
 The server is read-only: it serves a baked corpus over the inbound MCP transport, runs no
-shell commands and makes no caller-controlled requests. All 12 tools are annotated read-only.
+shell commands and makes no caller-controlled requests. All 14 tools are annotated read-only.
 
-Result of `MCPAudit` on December 24, 2026, with mcp-audit 3.0.0: **grade D**. The check found
+Result of `MCPAudit` on December 24, 2026, with mcp-audit 3.0.0, before the two reading tools
+were added: **grade D**. The check found
 no shell, destructive or exfiltration capability in the tools, and counts no high-risk server
 (`high_risk_servers: 0`). The D comes from the listed resources. MCPAudit reads words such as
 "run" and "delete" in essay and note titles and summaries as signs of what a server can do, and

@@ -138,11 +138,12 @@ describe("MCP server over the Worker fetch handler", () => {
 		expect(resultOf(json).serverInfo?.name).toBe("saagarpatel-portfolio");
 	});
 
-	it("lists the 12 read-only tools", async () => {
+	it("lists the 14 read-only tools", async () => {
 		const { json } = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/list" });
 		const tools = json.result?.tools ?? [];
 		const names = tools.map((t) => t.name).sort();
 		expect(names).toEqual([
+			"find_reading_path",
 			"get_document",
 			"get_operant_results",
 			"get_profile",
@@ -155,6 +156,7 @@ describe("MCP server over the Worker fetch handler", () => {
 			"show_operant_results",
 			"show_project_gallery",
 			"show_project_timeline",
+			"show_reading_map",
 		]);
 		expect(tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true);
 	});
@@ -171,6 +173,7 @@ describe("MCP server over the Worker fetch handler", () => {
 			["show_project_timeline", "ui://portfolio/project-timeline.html"],
 			["show_operant_results", "ui://portfolio/operant-results.html"],
 			["play_demo", "ui://portfolio/demos.html"],
+			["show_reading_map", "ui://portfolio/reading-map.html"],
 		] as const) {
 			const meta = byName.get(name)?._meta;
 			expect(meta?.ui).toEqual({ resourceUri: uri });
@@ -194,6 +197,7 @@ describe("MCP server over the Worker fetch handler", () => {
 			"ui://portfolio/operant-results.html",
 			"ui://portfolio/project-gallery.html",
 			"ui://portfolio/project-timeline.html",
+			"ui://portfolio/reading-map.html",
 		]);
 		expect(apps.every((r) => r.mimeType === "text/html;profile=mcp-app")).toBe(
 			true,
@@ -258,6 +262,7 @@ describe("MCP server over the Worker fetch handler", () => {
 			["show_project_timeline", "timeline"],
 			["show_operant_results", "operant"],
 			["play_demo", "demo"],
+			["show_reading_map", "reading-map"],
 		] as const) {
 			const { json } = await rpc({
 				jsonrpc: "2.0",
@@ -270,6 +275,93 @@ describe("MCP server over the Worker fetch handler", () => {
 			// The plain-data fallback is the same object.
 			expect(textPayload(json)).toEqual(structured);
 		}
+	});
+
+	it("finds a reading path with direction, sentence and address on every step", async () => {
+		const { json } = await rpc({
+			jsonrpc: "2.0",
+			id: 46,
+			method: "tools/call",
+			params: {
+				name: "find_reading_path",
+				arguments: {
+					from: "notes/calibration-receipt",
+					to: "notes/operant-benchmark",
+				},
+			},
+		});
+		expect(json.result).not.toHaveProperty("isError", true);
+		const out = textPayload(json) as {
+			found: boolean;
+			length: number;
+			note: string;
+			steps: Array<Record<string, unknown>>;
+		};
+		expect(out.found).toBe(true);
+		expect(out.steps).toHaveLength(out.length);
+		expect(out.note).toContain("Adjacent reading");
+		for (const step of out.steps) {
+			expect(["forward", "backward"]).toContain(step.direction);
+			expect(step.sentence).toEqual(expect.any(String));
+			expect(step.from).toMatchObject({
+				url: expect.stringMatching(/^https:\/\//),
+			});
+		}
+	});
+
+	it("answers a plain no path, and helps on unknown ids", async () => {
+		const call = (args: Record<string, string>) =>
+			rpc({
+				jsonrpc: "2.0",
+				id: 47,
+				method: "tools/call",
+				params: { name: "find_reading_path", arguments: args },
+			});
+		const none = await call({
+			from: "writing/verification-capital",
+			to: "writing/the-handoff",
+		});
+		expect(none.json.result).not.toHaveProperty("isError", true);
+		expect(textPayload(none.json)).toMatchObject({ found: false });
+		expect(String(textPayload(none.json).message)).toMatch(/^No path/);
+
+		const unknown = await call({ from: "writing/the-handof", to: "notes/x" });
+		expect(unknown.json.result).toHaveProperty("isError", true);
+		expect(String(textPayload(unknown.json).error)).toContain("list_corpus");
+		const excluded = await call({
+			from: "book/colophon",
+			to: "writing/the-handoff",
+		});
+		expect(excluded.json.result).toHaveProperty("isError", true);
+		expect(String(textPayload(excluded.json).error)).toContain(
+			"not part of the reading map",
+		);
+		const same = await call({
+			from: "writing/the-handoff",
+			to: "writing/the-handoff",
+		});
+		expect(same.json.result).toHaveProperty("isError", true);
+	});
+
+	it("opens the reading map on a given pair, and errors on an unknown id", async () => {
+		const call = (args: Record<string, string>) =>
+			rpc({
+				jsonrpc: "2.0",
+				id: 48,
+				method: "tools/call",
+				params: { name: "show_reading_map", arguments: args },
+			});
+		const ok = await call({
+			from: "writing/the-handoff",
+			to: "notes/operator-os",
+		});
+		expect(resultOf(ok.json).structuredContent).toMatchObject({
+			view: "reading-map",
+			from: "writing/the-handoff",
+			to: "notes/operator-os",
+		});
+		const bad = await call({ from: "writing/nope" });
+		expect(bad.json.result).toHaveProperty("isError", true);
 	});
 
 	it("calls list_corpus and returns documents", async () => {

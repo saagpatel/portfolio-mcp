@@ -12,11 +12,13 @@ import {
 import { z } from "zod";
 import { corpus } from "./corpus";
 import { demoView } from "./demos";
+import { createReading, READING_NOTE } from "./reading";
 import { createTools } from "./tools";
 import type { DocType } from "./types";
 import { APP_MIME_TYPE, type AppView, appHtml } from "./ui/html";
 
 const tools = createTools(corpus); // builds the BM25 index once per isolate
+const reading = createReading(corpus); // the link graph, built on first use
 
 export const SERVER_INFO = { name: "saagarpatel-portfolio", version: "0.2.0" };
 
@@ -35,7 +37,9 @@ const INSTRUCTIONS =
 	"show_project_gallery and show_project_timeline return the projects, and " +
 	"show_operant_results the OPERANT calibration profiles with a playable demo, " +
 	"and play_demo the site's interactive demos (interleaving, failure-museum), " +
-	"as interactive views in hosts that support MCP Apps and as JSON elsewhere.";
+	"as interactive views in hosts that support MCP Apps and as JSON elsewhere. " +
+	"find_reading_path joins two pieces by the links Saagar wrote, with the sentence " +
+	"behind each step, and show_reading_map gives every essay, note and numbered chapter with its links.";
 
 // MCP Apps (UI extension): each app is a ui:// HTML resource; a tool points at
 // it through _meta.ui.resourceUri (plus the legacy flat key older hosts read).
@@ -44,6 +48,7 @@ const APP_URIS: Record<AppView, string> = {
 	timeline: "ui://portfolio/project-timeline.html",
 	operant: "ui://portfolio/operant-results.html",
 	demos: "ui://portfolio/demos.html",
+	reading: "ui://portfolio/reading-map.html",
 };
 
 // No csp domains: the apps make no network requests and load nothing remote.
@@ -314,6 +319,59 @@ export function buildServer(): McpServer {
 		async ({ demo }) => appResult(demoView(corpus, demo ?? "interleaving")),
 	);
 
+	server.registerTool(
+		"find_reading_path",
+		{
+			title: "Find the reading path between two pieces",
+			description:
+				"Return the shortest chain of links joining two essays, field notes or numbered book chapters, " +
+				'by document id (e.g. "writing/the-handoff"). Each step has its direction (a step walked ' +
+				'against a link reads "linked from"), the sentence in the text that holds the link, and the ' +
+				'page address. Returns a plain "no path" when the two are not joined. ' +
+				READING_NOTE,
+			inputSchema: {
+				from: z
+					.string()
+					.min(1)
+					.describe('Start id, e.g. "writing/the-handoff"'),
+				to: z
+					.string()
+					.min(1)
+					.describe('End id, e.g. "notes/operant-benchmark"'),
+			},
+			annotations: { readOnlyHint: true, openWorldHint: false },
+		},
+		async ({ from, to }) => jsonResult(reading.findPath(from, to)),
+	);
+
+	server.registerTool(
+		"show_reading_map",
+		{
+			title: "Show the reading map",
+			description:
+				"Return every essay, field note and numbered book chapter with its place on a seeded map, the " +
+				"links between them, a start and an end (default: the pair farthest apart), the most " +
+				"load-bearing essay (the one whose removal strands the most others), and the pieces " +
+				"that stand alone. " +
+				READING_NOTE +
+				" Hosts that support MCP Apps render it as an interactive view; others get the same data as JSON.",
+			inputSchema: {
+				from: z
+					.string()
+					.min(1)
+					.optional()
+					.describe("Start id; default is the pair farthest apart"),
+				to: z.string().min(1).optional().describe("End id"),
+			},
+			annotations: { readOnlyHint: true, openWorldHint: false },
+			_meta: appToolMeta("reading"),
+		},
+		async ({ from, to }) => {
+			const view = reading.mapView(from, to);
+			return "error" in view ? jsonResult(view) : appResult(view);
+		},
+	);
+
 	// ---- app resources: the HTML the show_* tools render in ----
 	const APP_RESOURCES: Record<
 		AppView,
@@ -339,8 +397,13 @@ export function buildServer(): McpServer {
 			title: "Portfolio demos app",
 			tool: "play_demo",
 		},
+		reading: {
+			name: "reading-map-app",
+			title: "Reading map app",
+			tool: "show_reading_map",
+		},
 	};
-	for (const view of ["gallery", "timeline", "operant", "demos"] as const) {
+	for (const view of Object.keys(APP_RESOURCES) as AppView[]) {
 		const app = APP_RESOURCES[view];
 		server.registerResource(
 			app.name,

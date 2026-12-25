@@ -15,6 +15,7 @@ import type {
 	OperantView,
 	ProjectGalleryView,
 	ProjectTimelineView,
+	ReadingMapView,
 } from "../types";
 import {
 	type DemoState,
@@ -29,6 +30,7 @@ import {
 	type OperantState,
 	operantBody,
 	type RenderOptions,
+	readingBody,
 	SCHEDULES,
 	type Schedule,
 	timelineBody,
@@ -272,6 +274,11 @@ export function startApp(): () => void {
 		drawDemo();
 	}
 
+	function renderReading(view: ReadingMapView): void {
+		shown = "content";
+		if (root) root.innerHTML = readingBody(view);
+	}
+
 	/** Interleaving and museum clicks; true when the click was a demo control. */
 	function demoClick(target: Element | null): boolean {
 		const view = demo.view;
@@ -388,6 +395,14 @@ export function startApp(): () => void {
 						(data.demo === "failure-museum" && Array.isArray(data.exhibits)))))
 		) {
 			renderDemo(data as DemoView);
+		} else if (
+			data.view === "reading-map" &&
+			Array.isArray(data.points) &&
+			Array.isArray(data.links) &&
+			isRecord(data.counts) &&
+			isRecord(data.frame)
+		) {
+			renderReading(data as ReadingMapView);
 		} else {
 			setStatus("This tool result is not a view this app knows.");
 		}
