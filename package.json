@@ -32,6 +32,8 @@
 	"scripts": {
 		"build:corpus": "node scripts/build-corpus.mjs",
 		"build:ui": "node scripts/build-ui.mjs",
+		"build:reading": "node scripts/build-reading.mjs",
+		"reading:verify": "node scripts/build-reading.mjs --check",
 		"corpus:verify": "node scripts/corpus-source.mjs --check",
 		"corpus:rebake": "node scripts/corpus-source.mjs --write",
 		"corpus:diff": "node scripts/corpus-diff.mjs",

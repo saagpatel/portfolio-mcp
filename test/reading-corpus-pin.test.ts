@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
-import {
-	buildReadingGraph,
-	components,
-	hub,
-	islands,
-	reachability,
-} from "../src/graph";
+import { components, hub, islands, reachability } from "../src/graph";
+import { buildReadingGraph } from "../src/links";
 
 // PINNED TO THE CURRENT CORPUS. This is the one test that states exact counts
 // of the baked corpus. When a re-bake changes the links (a repaired link, a new

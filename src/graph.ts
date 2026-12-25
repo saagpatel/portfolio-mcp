@@ -7,7 +7,6 @@
 // step, among the neighbours that are one step closer to the goal, take a
 // forward link before a backward one, then the smaller id.
 
-import { type GraphDoc, readingLinks } from "./links";
 import type { ReadingLink, ReadingPoint } from "./types";
 
 // ---- the graph ----
@@ -266,12 +265,12 @@ export interface ReadingGraph {
 	core: GraphCore;
 }
 
-/** Build the graph from documents: points, links and the indexed core. */
-export function buildReadingGraph(
-	docs: readonly GraphDoc[],
-	site: string,
+/** The graph over points and links as read (see links.ts, or the baked
+ * reading.generated.ts the Worker uses). */
+export function readingGraph(
+	points: ReadingPoint[],
+	links: ReadingLink[],
 ): ReadingGraph {
-	const { points, links } = readingLinks(docs, site);
 	const core = makeCore(
 		points.map((p) => p.id),
 		links.map((l) => [l.from, l.to] as const),
