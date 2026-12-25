@@ -58,27 +58,7 @@ echo
 echo "=== JSON report structure ==="
 report_status=0
 if [[ -f "$REPORT" ]]; then
-python3 - "$REPORT" <<'PY' || report_status=$?
-import json, sys
-with open(sys.argv[1], encoding="utf-8") as report_file:
-    data = json.load(report_file)
-print("top-level keys:", list(data) if isinstance(data, dict) else type(data).__name__)
-audits = data.get("audits", []) if isinstance(data, dict) else []
-for audit in audits:
-    print(f"\nSERVER: {audit.get('server', {}).get('name')}")
-    print(f"  connection: {audit.get('connection_status')}")
-    print(f"  risk_score: {audit.get('risk_score')}")
-    for key, value in audit.items():
-        if key.endswith("_findings") and isinstance(value, list) and value:
-            print(f"  {key}: {len(value)}")
-            for finding in value:
-                if isinstance(finding, dict):
-                    print(
-                        f"    - [{finding.get('severity', '?')}] "
-                        f"{finding.get('rule_id', finding.get('id', ''))}: "
-                        f"{finding.get('title', finding.get('message', ''))}"
-                    )
-PY
+python3 "$(dirname "$0")/summarize-audit-report.py" "$REPORT" saagarpatel-portfolio || report_status=$?
 else
 	echo "scanner did not write a report"
 	report_status=1
