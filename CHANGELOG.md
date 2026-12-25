@@ -4,6 +4,28 @@
 
 What changed for people who run the package, since 0.1.0
 
+- Changed: tool results now carry `isError`: `true` for an error such as an unknown
+  document id, which 0.1.0 returned like a normal result, and `false` otherwise.
+- Changed: reading an essay, chapter or note resource that does not exist returns an
+  error (-32603) instead of empty `contents`.
+- Changed ids: `book/9-the-knowledge-substrate` is now `book/10-...`,
+  `book/10-context-is-the-budget` is `book/11-...`, `book/11-the-operators-artifact` is
+  `book/14-...`, and `notes/guard-that-doesnt-trust-itself` is `writing/...`. Their
+  resource addresses changed too.
+- Removed pages: `map/index`, `now/index`, `uses/index`, `verification-capital/index`
+  and `verification-chain/index`.
+- Changed: no project has the status "archived" any more, so `list_projects` with that
+  status returns none; "recent" is new.
+- Changed: refusals of invalid arguments have a different text. The limits are the same.
+- Changed: tool input schemas no longer say `additionalProperties: false`. Unknown
+  arguments are ignored, as before.
+- `get_profile` and `get_operant_results` can be called without `arguments`; 0.1.0
+  refused that.
+- `get_document` answers "No document" for ids such as `constructor`, which gave a
+  protocol error.
+- `search` with a `section` looks through all matches, not only the first 50.
+- `list_corpus` and `get_document` give a `status` for essays, notes and some pages.
+- The resource list includes the five MCP Apps views (`ui://portfolio/...`).
 - Eight new tools:
   - `list_repo_profiles` and `get_repo_profile` for public repository profiles.
   - `show_project_gallery`, `show_project_timeline`, `show_operant_results` and
@@ -21,6 +43,8 @@ What changed for people who run the package, since 0.1.0
 
 In the repository
 
+- The HTTP server answers 405 to anything but POST and OPTIONS on `/mcp`, and an
+  internal failure comes back as a JSON-RPC error with status 500.
 - The corpus builder reports invalid project visibility, document titles, type
   counts, artifact references, and incomplete optional datasets before writing
   a bake.
