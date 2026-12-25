@@ -76,6 +76,7 @@ const CONTRACT: Array<[string, string, Array<[string, string, boolean]>]> = [
 	["a list item and a quote", "- Read [a](/a) first. Then stop.\n1. [b](/b)\n   continued.\n\n> See [c](/c)\n> for context.", [["/a", "Read a first.", false], ["/b", "b continued.", false], ["/c", "See c for context.", false]]],
 	["a link in a heading and again below it", "## [N](/n)\n\nSee [the note](/n) for more.", [["/n", "N", true], ["/n", "See the note for more.", false]]],
 	["next to punctuation and quotes", "He said “read [this](/a).” Then [b](/b), (see [c](/c)), \"[d](/d)\" and [e](/e)'s.", [["/a", "He said “read this.”", false], ["/b", "Then b, (see c), \"d\" and e's.", false], ["/c", "Then b, (see c), \"d\" and e's.", false], ["/d", "Then b, (see c), \"d\" and e's.", false], ["/e", "Then b, (see c), \"d\" and e's.", false]]],
+	["a name with initials is never cut", "Read the essay by [J. Smith](/a) for context. Ask [A. B. Lee](/b).", [["/a", "Read the essay by J. Smith for context.", false], ["/b", "Ask A. B. Lee.", false]]],
 	["a label that ends the sentence", "Read [this note.](/n) Then stop.", [["/n", "Read this note.", false]]],
 	["a speech tag after a straight or a curly quote", "'Why?' she asked [him](/a). ‘Why?’ she asked [her](/b).", [["/a", "'Why?' she asked him.", false], ["/b", "‘Why?’ she asked her.", false]]],
 	["a whole parenthetical is unwrapped, a part is not", "Before. (The [note](/n) goes deeper.) After. Seen in (the [m](/m)) here.", [["/n", "The note goes deeper.", false], ["/m", "Seen in (the m) here.", false]]],
@@ -99,6 +100,7 @@ describe("the contract of extractOccurrences", () => {
 		for (const md of [
 			'See <a href="/n">n</a>.',
 			"<div>\n<a href=/n>n</a>\n</div>",
+			'<div title="a > b"><a\nhref="/n">n</a></div>',
 			"Text.[^1]\n\n[^1]: Note.",
 		]) {
 			expect(() => extractOccurrences(md, "writing/x")).toThrow(
@@ -106,7 +108,9 @@ describe("the contract of extractOccurrences", () => {
 			);
 		}
 		expect(() =>
-			extractOccurrences("<article>x</article> <abbr>y</abbr> <repo>"),
+			extractOccurrences(
+				'<article>x</article> <repo>\n\n<!-- Old: <a href="/n">n</a> -->\n\n<div title="<a href=/n>">x</div>',
+			),
 		).not.toThrow();
 	});
 });
@@ -176,10 +180,19 @@ describe("readingLinks over made-up documents", () => {
 // marked decides which links a document has and in what order. It cannot
 // decide where a sentence starts or ends: the tables above hold that.
 
+/** One spelling for both parsers. A lone percent sign stays as it is. */
+const readable = (href: string): string => {
+	try {
+		return decodeURI(href);
+	} catch {
+		return href;
+	}
+};
+
 const markedHrefs = (md: string): string[] => {
 	const out: string[] = [];
 	marked.walkTokens(marked.lexer(md), (t: Token) => {
-		if (t.type === "link") out.push(decodeURI(t.href));
+		if (t.type === "link") out.push(readable(t.href));
 	});
 	return out;
 };
@@ -187,11 +200,18 @@ const markedHrefs = (md: string): string[] => {
 describe("links in the real corpus", { timeout: 60_000 }, () => {
 	const docs = Object.values(corpus.documents);
 
+	it("compares a link with a lone percent sign", () => {
+		const md = "Read [this](/notes/100%) and [that](/notes/a%20b).";
+		const found = extractOccurrences(md).map((o) => readable(o.href));
+		expect(found).toEqual(["/notes/100%", "/notes/a b"]);
+		expect(markedHrefs(md)).toEqual(found);
+	});
+
 	it("finds the hrefs the second parser finds, in the same order, in every document", () => {
 		let total = 0;
 		for (const d of docs) {
 			const found = extractOccurrences(d.body_markdown, d.id).map((o) =>
-				decodeURI(o.href),
+				readable(o.href),
 			);
 			expect(found, d.id).toEqual(markedHrefs(d.body_markdown));
 			total += found.length;

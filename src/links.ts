@@ -83,15 +83,9 @@ export function sentenceRanges(text: string): Array<[number, number]> {
 			const lower = raw.toLowerCase();
 			if (ABBREVIATIONS.has(lower)) continue;
 			if (NUMBERED.has(lower) && /^\d/.test(next)) continue;
-			// "J. R. Smith": a capital letter that starts a sentence or follows a
-			// capitalised word is an initial.
-			if (/^\p{Lu}$/u.test(raw)) {
-				const earlier = before.slice(0, -raw.length).trimEnd();
-				const prior = earlier.match(/[^\s]+$/u)?.[0] ?? "";
-				if (!prior || /^\p{Lu}/u.test(prior) || /^\p{Lu}\./u.test(after)) {
-					continue;
-				}
-			}
+			// "J. R. Smith": one capital letter is an initial. "Plan B. Then" then
+			// stays whole too: a sentence too long is better than a name cut in two.
+			if (/^\p{Lu}$/u.test(raw) && raw !== "I") continue;
 			// A list number ("3. Next"), or one after a colon, is not an end.
 			if (/^\d+$/.test(raw) && before.trim() === raw) continue;
 			if (/^\d{1,2}$/.test(raw) && /:\s*$/.test(before.slice(0, -raw.length))) {
@@ -118,6 +112,13 @@ interface Block {
 	spans: Array<{ start: number; end: number; href: string }>;
 }
 
+/** Whether raw HTML opens an anchor. Comments and quoted values do not count. */
+function hasAnchorTag(html: string): boolean {
+	const tag =
+		/<!--[\s\S]*?(?:-->|$)|<([a-z][^\s/>]*)(?:"[^"]*"|'[^']*'|[^"'>])*/gi;
+	return [...html.matchAll(tag)].some((m) => m[1]?.toLowerCase() === "a");
+}
+
 /** Read Markdown as blocks of visible words (paragraphs, headings, table
  * cells) with the character range of each link. Only Markdown links are read:
  * raw HTML gives no text, and a raw anchor or a footnote is refused. */
@@ -138,7 +139,7 @@ function blocksOf(markdown: string, name: string): Block[] {
 	};
 	find(tree);
 	const raw = (html: string): void => {
-		if (/<a[\s/>]/i.test(html)) refuse("a raw HTML anchor");
+		if (hasAnchorTag(html)) refuse("a raw HTML anchor");
 	};
 	const out: Block[] = [];
 	const read = (nodes: readonly Nodes[]): Block => {
@@ -215,6 +216,7 @@ function unwrapParens(sentence: string): string {
  * The contract, one line each (test/links.test.ts holds each line):
  * - A link is a Markdown link: inline, reference or auto. Images, code and
  *   escaped brackets are not links.
+ * - A single capital letter with a period is an initial, so a name is never cut.
  * - The sentence is the one in the paragraph, heading or table cell holding
  *   the link's first character: plain words, spaces collapsed, a whole
  *   parenthetical unwrapped.
