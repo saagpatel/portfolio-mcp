@@ -96,6 +96,8 @@ Phase 3 upgrade, added only if retrieval quality proves insufficient.
 src/
   types.ts            corpus + projects + operant shapes
   bm25.ts             dependency-free BM25 + snippet (pure)
+  graph.ts            link graph over essays, notes, chapters: paths, islands, cut points (pure)
+  reading.generated.ts the points and links, built from the corpus by make check, npm test, build:cli and wrangler (git-ignored)
   links.ts            links between essays, notes, chapters, with the sentence behind each (pure, runs at build time)
   sentences.ts        where each sentence of a paragraph starts and ends (pure)
   tools.ts            createTools(corpus) -> the tools (pure, injectable)

@@ -18,3 +18,4 @@ dist/
 *.key
 id_ed25519
 *.mobileprovision
+src/reading.generated.ts
