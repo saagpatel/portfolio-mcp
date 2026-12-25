@@ -1,13 +1,13 @@
 {
 	"name": "saagar-portfolio-mcp",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"mcpName": "io.github.saagpatel/portfolio-mcp",
 	"type": "module",
 	"description": "Agent-native MCP server over the public saagarpatel.dev corpus — read-only, stateless.",
 	"license": "MIT",
 	"packageManager": "npm@12.2.0",
 	"engines": {
-		"node": "24.21.0",
+		"node": ">=24.21.0 <25",
 		"npm": "12.2.0"
 	},
 	"author": "Saagar Patel",
@@ -66,17 +66,13 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.5.15",
 		"@cloudflare/workers-types": "^5",
-		"@types/hast": "3.0.5",
 		"@types/mdast": "4.0.4",
 		"@types/node": "24.19.2",
 		"esbuild": "0.28.1",
 		"happy-dom": "21.0.4",
-		"hast-util-from-html": "2.1.0",
-		"hast-util-to-html": "9.0.7",
 		"marked": "18.4.4",
 		"mdast-util-from-markdown": "2.1.0",
 		"mdast-util-gfm": "3.1.0",
-		"mdast-util-to-hast": "13.2.2",
 		"micromark-extension-gfm": "3.0.0",
 		"saagar-mcp-kit": "git+https://github.com/saagpatel/mcp-kit.git#64e281fe32a3915ffe0afb5bbf080dbdc9095c98",
 		"typescript": "^7",

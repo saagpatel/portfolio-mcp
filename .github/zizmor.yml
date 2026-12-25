@@ -1,0 +1,5 @@
+rules:
+  # Moving a secret into an environment is a repository settings step for the owner. Until then this one file keeps its secret outside one.
+  secrets-outside-env:
+    ignore:
+      - ci.yml

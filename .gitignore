@@ -7,4 +7,15 @@ dist/
 .DS_Store
 .audit-report.json
 .signing/
+
+# Keys and signing files never belong in Git
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.p8
+*.key
+id_ed25519
+*.mobileprovision
 src/reading.generated.ts

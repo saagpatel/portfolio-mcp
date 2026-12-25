@@ -3,7 +3,7 @@
 	"name": "io.github.saagpatel/portfolio-mcp",
 	"title": "saagarpatel.dev Portfolio",
 	"description": "Agent-native MCP server over the public saagarpatel.dev corpus. Read-only, stateless.",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"websiteUrl": "https://saagarpatel.dev",
 	"repository": {
 		"url": "https://github.com/saagpatel/portfolio-mcp",
@@ -14,7 +14,7 @@
 			"registryType": "npm",
 			"registryBaseUrl": "https://registry.npmjs.org",
 			"identifier": "saagar-portfolio-mcp",
-			"version": "0.1.0",
+			"version": "0.2.0",
 			"runtimeHint": "npx",
 			"transport": {
 				"type": "stdio"

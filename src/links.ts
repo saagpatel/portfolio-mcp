@@ -1,19 +1,12 @@
-// Reading the links Saagar wrote: which pieces of writing link to which, and
-// the sentence each link sits in. Pure: no I/O, no SDK, no DOM, so the server,
-// the tests and the in-iframe app all use the same code.
-//
-// Points are the essays, the notes and the numbered book chapters. The book's
-// colophon, preface and afterword, the list pages and About are left out: they
-// link to nearly everything and would turn the picture to mush.
+// The links between essays, notes and numbered book chapters (not the colophon,
+// preface, afterword, list pages or About: they link to nearly everything), and
+// the sentence behind each. Pure; the Markdown parser is a dev dependency, so
+// this runs when the reading graph is built, not in the Worker.
 
-import type { Nodes as HastNodes } from "hast";
-import { fromHtml } from "hast-util-from-html";
-import { toHtml } from "hast-util-to-html";
+import type { Nodes } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
-import { toHast } from "mdast-util-to-hast";
 import { gfm } from "micromark-extension-gfm";
-import { type ReadingGraph, readingGraph } from "./graph";
 import type { DocType, ReadingLink, ReadingPoint } from "./types";
 
 /** The part of a document the graph needs. */
@@ -46,7 +39,8 @@ export function normalizeAddress(
 		return null;
 	}
 	if (url.protocol !== "https:" && url.protocol !== "http:") return null;
-	const host = url.hostname.toLowerCase().replace(/^www\./, "");
+	// The port counts: another service on the same host is not this site.
+	const host = url.host.toLowerCase().replace(/^www\./, "");
 	if (host !== siteHost) return null;
 	let path = url.pathname;
 	try {
@@ -60,9 +54,6 @@ export function normalizeAddress(
 }
 
 // ---- finding links and the sentence behind each ----
-
-// The Markdown is parsed (CommonMark plus GFM) and read as blocks of visible
-// words with the character range of each link; sentences are cut by offset.
 
 /** Words that end in a period without ending a sentence. */
 const ABBREVIATIONS = new Set(
@@ -84,25 +75,25 @@ export function sentenceRanges(text: string): Array<[number, number]> {
 		const next = after.replace(/^[("“‘'[]+/, "")[0];
 		if (!next) continue;
 		const last = m[1].slice(-1);
-		// A lowercase word after a full stop, or after a closing quote ("why?" she
-		// said), carries on the same sentence.
-		if (/[a-z]/.test(next) && (last === "." || /["”’]/.test(m[2]))) continue;
+		// A lowercase word after a full stop or a closing quote carries on.
+		if (/[a-z]/.test(next) && (last === "." || /["'”’]/.test(m[2]))) continue;
 		const before = text.slice(start, m.index + m[1].length - 1);
 		const raw = before.match(/[\p{L}\p{N}.]+$/u)?.[0] ?? "";
 		if (last === "." && m[1].length === 1) {
 			const lower = raw.toLowerCase();
 			if (ABBREVIATIONS.has(lower)) continue;
 			if (NUMBERED.has(lower) && /^\d/.test(next)) continue;
-			// "J. R. Smith": a single capital letter is an initial when it starts
-			// the sentence or follows a capitalised word ("see B. Next" is not).
+			// "J. R. Smith": a capital letter that starts a sentence or follows a
+			// capitalised word is an initial.
 			if (/^\p{Lu}$/u.test(raw)) {
 				const earlier = before.slice(0, -raw.length).trimEnd();
 				const prior = earlier.match(/[^\s]+$/u)?.[0] ?? "";
-				if (!prior || /^\p{Lu}/u.test(prior)) continue;
+				if (!prior || /^\p{Lu}/u.test(prior) || /^\p{Lu}\./u.test(after)) {
+					continue;
+				}
 			}
-			// A bare list number such as "3. Next" is not the end of a sentence.
+			// A list number ("3. Next"), or one after a colon, is not an end.
 			if (/^\d+$/.test(raw) && before.trim() === raw) continue;
-			// So is the number of an item in a list that follows a colon.
 			if (/^\d{1,2}$/.test(raw) && /:\s*$/.test(before.slice(0, -raw.length))) {
 				continue;
 			}
@@ -112,11 +103,6 @@ export function sentenceRanges(text: string): Array<[number, number]> {
 	}
 	if (start < text.length) out.push([start, text.length]);
 	return out;
-}
-
-/** Split plain text into sentences. */
-export function splitSentences(text: string): string[] {
-	return sentenceRanges(text).map(([a, b]) => text.slice(a, b));
 }
 
 export interface Occurrence {
@@ -130,101 +116,81 @@ export interface Occurrence {
 interface Block {
 	text: string;
 	spans: Array<{ start: number; end: number; href: string }>;
-	images: number[]; // where in the text each image sat
 }
 
-// Elements that start and end a block of words. Everything else is inline.
-const BLOCKS = new Set(
-	"address article aside blockquote caption dd details div dl dt fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul".split(
-		" ",
-	),
-);
-
-/** The blocks of a document, read from the HTML tree a browser builds from the
- * page a site would make of the Markdown. */
-function blocksOf(markdown: string): Block[] {
-	const mdast = fromMarkdown(markdown, {
+/** Read Markdown as blocks of visible words (paragraphs, headings, table
+ * cells) with the character range of each link. Only Markdown links are read:
+ * raw HTML gives no text, and a raw anchor or a footnote is refused. */
+function blocksOf(markdown: string, name: string): Block[] {
+	const tree = fromMarkdown(markdown, {
 		extensions: [gfm()],
 		mdastExtensions: [gfmFromMarkdown()],
 	});
-	// The page a site would serve, read back the way a browser reads it.
-	const page = toHtml(toHast(mdast, { allowDangerousHtml: true }), {
-		allowDangerousHtml: true,
-	});
-	const tree = fromHtml(page, { fragment: true });
+	const refuse = (what: string): never => {
+		throw new Error(`${name} has ${what}; write a Markdown link instead`);
+	};
+	const defs = new Map<string, string>(); // the first definition wins
+	const find = (n: Nodes): void => {
+		if (n.type === "definition" && !defs.has(n.identifier)) {
+			defs.set(n.identifier, n.url);
+		}
+		if ("children" in n) for (const c of n.children) find(c);
+	};
+	find(tree);
+	const raw = (html: string): void => {
+		if (/<a[\s/>]/i.test(html)) refuse("a raw HTML anchor");
+	};
 	const out: Block[] = [];
-	let cur: Block = { text: "", spans: [], images: [] };
-	// Anchors still open, with their block and where they began in it.
-	const open: Array<{
-		block: Block;
-		start: number;
-		href: string;
-		seen: boolean;
-	}> = [];
-	const flush = (a: (typeof open)[number]): void => {
-		const { block, start, href } = a;
-		if (
-			!a.seen &&
-			(block.text.slice(start).trim() || block.images.some((i) => i >= start))
-		) {
-			block.spans.push({ start, end: block.text.length, href });
-			a.seen = true;
-		}
-	};
-	const boundary = (): void => {
-		for (const a of open) if (a.block === cur) flush(a);
-		if (cur.text.trim() || cur.spans.length) {
-			cur.spans.sort((x, y) => x.start - y.start);
-			out.push(cur);
-		}
-		cur = { text: "", spans: [], images: [] };
-		for (const a of open) {
-			a.block = cur;
-			a.start = 0;
-		}
-	};
-	const walk = (n: HastNodes): void => {
-		if (n.type === "text") cur.text += n.value.replace(/\s+/g, " ");
-		else if (n.type === "root") for (const c of n.children) walk(c);
-		else if (n.type === "element") {
-			const tag = n.tagName;
-			const props = n.properties;
-			if (tag === "script" || tag === "style" || tag === "template") return;
-			if (
-				tag === "a" &&
-				(props.dataFootnoteRef !== undefined ||
-					props.dataFootnoteBackref !== undefined)
-			)
-				return;
-			if (tag === "br") cur.text += " ";
-			else if (tag === "img") {
-				cur.images.push(cur.text.length);
-				cur.text += String(props.alt ?? "");
-			} else {
-				const block = BLOCKS.has(tag);
-				if (block) boundary();
-				const href = tag === "a" ? props.href : undefined;
-				const anchor =
-					typeof href === "string"
-						? {
-								block: cur,
-								start: cur.text.length,
-								href,
-								seen: false,
-							}
-						: undefined;
-				if (anchor) open.push(anchor);
-				for (const c of n.children) walk(c);
-				if (anchor) {
-					flush(anchor);
-					open.splice(open.indexOf(anchor), 1);
+	const read = (nodes: readonly Nodes[]): Block => {
+		const block: Block = { text: "", spans: [] };
+		const walk = (n: Nodes): void => {
+			switch (n.type) {
+				case "text":
+				case "inlineCode":
+					block.text += n.value.replace(/\s+/g, " ");
+					break;
+				case "break":
+					block.text += " ";
+					break;
+				case "image":
+				case "imageReference":
+					block.text += n.alt ?? "";
+					break;
+				case "html":
+					raw(n.value);
+					break;
+				case "footnoteReference":
+					refuse("a footnote");
+					break;
+				case "link":
+				case "linkReference": {
+					const href = n.type === "link" ? n.url : defs.get(n.identifier);
+					const start = block.text.length;
+					for (const c of n.children) walk(c);
+					if (href !== undefined) {
+						block.spans.push({ start, end: block.text.length, href });
+					}
+					break;
 				}
-				if (block) boundary();
+				default:
+					if ("children" in n) for (const c of n.children) walk(c);
 			}
-		}
+		};
+		for (const n of nodes) walk(n);
+		return block;
 	};
-	walk(tree);
-	boundary();
+	const visit = (n: Nodes): void => {
+		if (
+			n.type === "paragraph" ||
+			n.type === "heading" ||
+			n.type === "tableCell"
+		) {
+			out.push(read(n.children));
+		} else if (n.type === "html") raw(n.value);
+		else if (n.type === "footnoteDefinition") refuse("a footnote");
+		else if ("children" in n) for (const c of n.children) visit(c);
+	};
+	visit(tree);
 	return out;
 }
 
@@ -246,43 +212,38 @@ function unwrapParens(sentence: string): string {
 }
 
 /** Every link in a Markdown body, in order, with the sentence it sits in.
- * The contract, one line each (tests in test/links.test.ts hold each line):
- * - A link is an anchor with an href and something to see (words or an image)
- *   in the page a browser builds: Markdown, reference, auto and raw HTML links
- *   count; code, escaped brackets, comments, scripts and styles do not.
- * - An anchor that spans blocks is one link, set in the first block with
- *   something of it to see.
- * - The sentence is the one in that block holding the link's first character:
- *   plain words, spaces collapsed, an all-parenthetical sentence unwrapped.
- * - It is bare when the sentence has no words outside the link's own words.
- * - Generated anchors (footnote reference and back reference) and anchors with
- *   nothing to see are skipped.
- * - An image gives its alt text to the sentence, is never a link itself, and
- *   counts as something to see inside an anchor. */
-export function extractOccurrences(markdown: string): Occurrence[] {
+ * The contract, one line each (test/links.test.ts holds each line):
+ * - A link is a Markdown link: inline, reference or auto. Images, code and
+ *   escaped brackets are not links.
+ * - The sentence is the one in the paragraph, heading or table cell holding
+ *   the link's first character: plain words, spaces collapsed, a whole
+ *   parenthetical unwrapped.
+ * - A link is bare when its sentence has no words outside the link's own.
+ * - An image gives its alt text to the sentence; raw HTML gives no text.
+ * - A raw HTML anchor or a footnote throws, naming the document. */
+export function extractOccurrences(
+	markdown: string,
+	name = "the document",
+): Occurrence[] {
 	const found: Occurrence[] = [];
 	const plain = (s: string) =>
 		s
 			.replace(/[\s\p{P}\p{S}]+/gu, " ")
 			.trim()
 			.toLowerCase();
-	for (const { text, spans } of blocksOf(markdown)) {
+	for (const { text, spans } of blocksOf(markdown, name)) {
 		const ranges = sentenceRanges(text);
 		for (const span of spans) {
 			const range = ranges.find(([, end]) => end > span.start) ?? ranges.at(-1);
 			const [from, to] = range ?? [0, text.length];
-			const own = text.slice(from, to);
 			// What the sentence says outside the link's own words.
 			const outside =
 				text.slice(from, Math.min(to, span.start)) +
 				text.slice(Math.max(from, span.end), to);
 			const sentence =
-				unwrapParens(own.replace(/\s+/g, " ").trim()) || span.href;
-			found.push({
-				href: span.href,
-				sentence,
-				bare: plain(outside) === "",
-			});
+				unwrapParens(text.slice(from, to).replace(/\s+/g, " ").trim()) ||
+				span.href;
+			found.push({ href: span.href, sentence, bare: plain(outside) === "" });
 		}
 	}
 	return found;
@@ -297,7 +258,7 @@ export function readingLinks(
 	docs: readonly GraphDoc[],
 	site: string,
 ): { points: ReadingPoint[]; links: ReadingLink[] } {
-	const siteHost = new URL(site).hostname.toLowerCase().replace(/^www\./, "");
+	const siteHost = new URL(site).host.toLowerCase().replace(/^www\./, "");
 	const pointDocs = docs
 		.filter(isReadingPoint)
 		.sort((a, b) => a.id.localeCompare(b.id));
@@ -309,7 +270,7 @@ export function readingLinks(
 	const links: ReadingLink[] = [];
 	for (const d of pointDocs) {
 		const chosen = new Map<string, Occurrence>();
-		for (const occ of extractOccurrences(d.body_markdown)) {
+		for (const occ of extractOccurrences(d.body_markdown, d.id)) {
 			const path = normalizeAddress(occ.href, d.url, siteHost);
 			const to = path ? byPath.get(path) : undefined;
 			if (!to || to === d.id) continue;
@@ -329,13 +290,4 @@ export function readingLinks(
 		url,
 	}));
 	return { points, links };
-}
-
-/** Read the documents and build the graph: what the baked file is made from. */
-export function buildReadingGraph(
-	docs: readonly GraphDoc[],
-	site: string,
-): ReadingGraph {
-	const { points, links } = readingLinks(docs, site);
-	return readingGraph(points, links);
 }
