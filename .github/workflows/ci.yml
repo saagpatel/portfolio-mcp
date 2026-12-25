@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          check-latest: true
           cache: npm
       - run: npm ci
       - run: make check
@@ -44,6 +45,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          check-latest: true
       # A re-bake PR lands on this check alone, so it may change only the
       # generated corpus and its pin; generator changes go through two-key.
       - name: Re-bake PRs change only the corpus and its pin
