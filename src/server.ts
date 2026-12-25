@@ -349,10 +349,10 @@ export function buildServer(): McpServer {
 		{
 			title: "Show the reading map",
 			description:
-				"Return every essay, field note and numbered book chapter with its place on a seeded map, the " +
-				"links between them, a start and an end (default: the pair farthest apart), the most " +
-				"load-bearing essay (the one whose removal strands the most others), and the pieces " +
-				"that stand alone. " +
+				"Show every essay, field note and numbered book chapter as a map of the links between them, " +
+				"with a start and an end picker, the shortest path lit and the sentence behind each step, " +
+				"the most load-bearing essay (the one whose removal strands the most others), and the " +
+				"pieces that stand alone. " +
 				READING_NOTE +
 				" Hosts that support MCP Apps render it as an interactive view; others get the same data as JSON.",
 			inputSchema: {

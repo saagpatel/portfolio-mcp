@@ -729,15 +729,67 @@ describe("MCP App client", () => {
 		});
 	});
 
-	it("shows the reading map from a tool result", async () => {
+	it("plays the reading map: pickers, swap and map clicks change the path, with no request to the host", async () => {
 		const made = createReading(corpus).mapView(
 			"writing/the-handoff",
 			"notes/operant-benchmark",
 		);
 		if ("error" in made) throw new Error(made.error);
-		const { fromHost } = await boot();
+		const { sent, fromHost } = await boot();
+		const before = sent.length;
 		fromHost(toolResult(made));
 		expect(app()?.querySelector("h1")?.textContent).toBe("Reading map");
+		const from = document.getElementById("rm-from") as HTMLSelectElement;
+		const to = document.getElementById("rm-to") as HTMLSelectElement;
+		expect(from.value).toBe("writing/the-handoff");
+		expect(to.value).toBe("notes/operant-benchmark");
+		const steps = () => document.querySelectorAll(".rm-step").length;
+		const initial = steps();
+		expect(initial).toBeGreaterThan(0);
+
+		// A picker change finds a new path in the page and keeps focus on the picker.
+		to.focus();
+		to.value = "writing/auditing-the-auditor";
+		to.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(document.getElementById("rm-to")).toBe(to);
+		expect(document.activeElement).toBe(to);
+		expect(document.querySelector(".rm-summary")?.textContent).toMatch(/step/);
+
+		// Swap exchanges the two pickers.
+		document.querySelector<HTMLElement>("[data-rm-swap]")?.click();
+		expect(from.value).toBe("writing/auditing-the-auditor");
+		expect(to.value).toBe("writing/the-handoff");
+
+		// Clicking a point on the map sets the end.
+		const node = document.querySelector<SVGElement>(
+			'[data-rm-node="writing/sermons-vs-instruments"]',
+		);
+		node?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+		expect(to.value).toBe("writing/sermons-vs-instruments");
+
+		// A lone piece gives a plain no-path.
+		const lone = made.islands[0] ?? "";
+		to.value = lone;
+		to.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(document.querySelector(".rm-summary")?.textContent).toContain(
+			"No path",
+		);
+		expect(document.querySelectorAll(".rm-step")).toHaveLength(0);
+
+		// Hovering a point shows its title; leaving hides it. The map was
+		// redrawn above, so look the elements up again.
+		const hovered = document.querySelector<SVGElement>(
+			'[data-rm-node="writing/sermons-vs-instruments"]',
+		);
+		const hover = document.getElementById("rm-hover");
+		hovered?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+		expect(hover?.getAttribute("visibility")).toBe("visible");
+		expect(hover?.textContent).toBeTruthy();
+		hovered?.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+		expect(hover?.getAttribute("visibility")).toBe("hidden");
+
+		// Nothing went to the host but the handshake.
+		expect(sent.slice(before)).toEqual([]);
 	});
 
 	it("refuses a malformed reading map payload", async () => {

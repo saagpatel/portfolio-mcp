@@ -24,6 +24,9 @@ import {
 	lifecycleOptions,
 	operantBody,
 	readingBody,
+	readingLive,
+	readingMapSvg,
+	readingPath,
 	scoreDemo,
 	timelineBody,
 } from "../src/ui/render";
@@ -420,17 +423,76 @@ describe("reading map renderers", () => {
 		"notes/operant-benchmark",
 	);
 	if ("error" in view) throw new Error(view.error);
+	const state = { from: view.from, to: view.to };
+	const path = readingPath(view, state);
+	if (!path?.found) throw new Error("expected a path");
 
-	it("renders the title, counts and the note about Adjacent reading", () => {
-		const html = readingBody(view);
-		expect(html).toContain("<h1>Reading map</h1>");
-		expect(html).toContain(`${view.counts.points} pieces`);
-		expect(html).toContain("Adjacent reading");
+	it("renders the title, note, pickers, steps with sentences, the hub and the lone pieces", () => {
+		const html = readingBody(view, state);
+		for (const text of [
+			"<h1>Reading map</h1>",
+			"Adjacent reading",
+			'id="rm-from"',
+			'id="rm-to"',
+			"Most load-bearing",
+			view.hub?.title ?? "never",
+			"Stand alone",
+			`${path.steps.length} step`,
+			...path.steps.map((s) => esc(s.sentence)),
+		]) {
+			expect(html).toContain(text);
+		}
+		for (const id of view.islands.filter((i) => i.startsWith("writing/"))) {
+			const title = view.points.find((p) => p.id === id)?.title ?? "";
+			expect(html).toContain(esc(title));
+		}
 	});
 
-	it("escapes the note", () => {
-		const evil: ReadingMapView = { ...view, note: "<script>alert(2)</script>" };
-		expect(readingBody(evil)).not.toContain("<script>alert");
+	it("labels a backward step as linked from, and a forward one as links to", () => {
+		const html = readingLive(view, state);
+		const dirs = path.steps.map((s) => s.direction);
+		expect(html.includes("is linked from")).toBe(dirs.includes("backward"));
+		expect(html.includes("links to")).toBe(dirs.includes("forward"));
+	});
+
+	it("has a text equivalent for the picture and labels only the path and the hub", () => {
+		const svg = readingMapSvg(view, path, state);
+		expect(svg).toContain('role="img"');
+		expect(svg).toContain("<desc");
+		expect(svg).toContain("The lit path runs through");
+		const labels = svg.match(/<text class="rm-label[^>]*>[^<]*/g) ?? [];
+		expect(labels.length).toBeLessThanOrEqual(path.steps.length + 1 + 1);
+		expect(labels.length).toBeGreaterThanOrEqual(path.steps.length + 1);
+	});
+
+	it("says no path plainly, and says when a piece stands alone", () => {
+		const lone = view.islands[0] ?? "";
+		const other = view.points.find((p) => !p.island)?.id ?? "";
+		const html = readingLive(view, { from: lone, to: other });
+		expect(html).toContain("No path");
+		expect(html).toContain("no links in or out");
+		expect(readingLive(view, { from: other, to: other })).toContain(
+			"Pick two different pieces",
+		);
+	});
+
+	it("escapes titles and sentences", () => {
+		const evil: ReadingMapView = {
+			...view,
+			points: view.points.map((p, i) =>
+				i === 0 ? { ...p, title: '<img src=x onerror="alert(1)">' } : p,
+			),
+			links: view.links.map((l, i) =>
+				i === 0 ? { ...l, sentence: "<script>alert(2)</script>" } : l,
+			),
+		};
+		const first = evil.links[0];
+		const html = readingBody(evil, {
+			from: first?.from ?? "",
+			to: first?.to ?? "",
+		});
+		expect(html).not.toContain("<img src=x");
+		expect(html).not.toContain("<script>alert");
 	});
 
 	it("is part of a self-contained app page", () => {
