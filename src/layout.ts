@@ -147,15 +147,21 @@ export function layoutPoints(
 	const squeeze = Math.min(1, (MAP_MAIN_HEIGHT - 2 * MARGIN) / (total || 1));
 	let top = MARGIN + Math.max(0, (MAP_MAIN_HEIGHT - 2 * MARGIN - total) / 2);
 	const columnX = (mainWidth + MAP_WIDTH) / 2;
+	const columnWidth = MAP_WIDTH - mainWidth - 2 * MARGIN;
 	small.forEach((g, gi) => {
 		const height = (boxes[gi] as number) * squeeze;
 		const { x, y } = forces(core, g, rand, 62, 60, 200);
-		const cx = (Math.min(...x) + Math.max(...x)) / 2;
-		const cy = (Math.min(...y) + Math.max(...y)) / 2;
+		const [minX, maxX] = [Math.min(...x), Math.max(...x)];
+		const [minY, maxY] = [Math.min(...y), Math.max(...y)];
+		// Shrink a long chain to its box and to the column, never stretch.
+		const fitX = Math.min(1, columnWidth / (maxX - minX || 1));
+		const fitY = Math.min(1, height / (maxY - minY || 1));
 		g.forEach((id, i) => {
 			out.set(id, {
-				x: Math.round(columnX + ((x[i] as number) - cx) * squeeze),
-				y: Math.round(top + height / 2 + ((y[i] as number) - cy) * squeeze),
+				x: Math.round(columnX + ((x[i] as number) - (minX + maxX) / 2) * fitX),
+				y: Math.round(
+					top + height / 2 + ((y[i] as number) - (minY + maxY) / 2) * fitY,
+				),
 			});
 		});
 		top += height + gap * squeeze;
