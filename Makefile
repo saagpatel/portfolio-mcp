@@ -2,6 +2,7 @@
 
 check:
 	@if [ ! -d node_modules ]; then echo 'run `npm ci`' >&2; exit 1; fi
+	npm run build:reading
 	bash -n scripts/audit-mcp.sh
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck scripts/audit-mcp.sh; else echo 'shellcheck not installed; skipped'; fi
 	npm run lint

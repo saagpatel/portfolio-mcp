@@ -6,7 +6,8 @@
 	"compatibility_flags": ["nodejs_compat"],
 	"workers_dev": true,
 	"preview_urls": false,
-	"observability": { "enabled": true }
+	"observability": { "enabled": true },
+	"build": { "command": "npm run build:reading" }
 		// v1 deploys to the default portfolio-mcp.<account>.workers.dev URL and keeps
 		// workers_dev enabled as the stable direct Worker endpoint. Public discovery may
 		// advertise mcp.saagarpatel.dev only after DNS, Worker readback, and signed website
