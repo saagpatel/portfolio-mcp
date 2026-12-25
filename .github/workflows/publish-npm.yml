@@ -6,8 +6,9 @@ name: Publish MCP package to npm
 # direct publishing with `npm publish`: a new one allows only staged publishing.
 # To release, push a tag named v<version> (three numbers, no prerelease) that matches
 # package.json, on a commit of main whose ci.yml run has passed the corpus check.
-# This file is read from the tagged commit, so it cannot decide who may release. Only a
-# repository ruleset on v* tags, or a reviewer on the `npm` environment, can do that.
+# This file is read from the pushed commit, so it cannot decide who may release. Only
+# settings outside it can: a ruleset on v* tags together with an `npm` environment that
+# admits only v* tags, or an independent reviewer on that environment.
 on:
   push:
     tags: ["v*"]
@@ -26,8 +27,8 @@ defaults:
   run:
     shell: bash
 
-# Three jobs, each on its own runner, so that no job holds a permission next to
-# code it should not trust. None of them holds a secret. ci.yml compares the
+# Three jobs, each on its own runner, so that the job that can publish runs no
+# dependency code. None of them holds a secret. ci.yml compares the
 # generated corpus with its private source; build asks GitHub for that result.
 #   test     installs the dependencies and runs the tests.
 #   build    installs from the lock file with install scripts off, builds and
