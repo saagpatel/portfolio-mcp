@@ -58,7 +58,10 @@ if (process.argv.includes("--check")) {
 	}
 	console.log("src/reading.generated.ts is current");
 } else {
-	await writeFile(target, text);
+	// Leave a current file alone: `wrangler dev` watches it and would build again
+	// and again after one edit.
+	const current = await readFile(target, "utf8").catch(() => "");
+	if (current !== text) await writeFile(target, text);
 	console.log(
 		`wrote ${reading.points.length} points, ${reading.links.length} links`,
 	);
