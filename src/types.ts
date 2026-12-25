@@ -352,3 +352,17 @@ export type DemoView =
 	| InterleavingDemoView
 	| MuseumDemoView
 	| { view: "demo"; demo: DemoName; available: false; note: string };
+
+// ---- the reading map ----
+// Built from the links in the Markdown bodies; see src/links.ts.
+
+export type ReadingPoint = {
+	id: string;
+	title: string;
+	type: DocType;
+	url: string;
+};
+
+/** One link Saagar wrote, with the sentence it sits in (words as written,
+ * Markdown markers removed). */
+export type ReadingLink = { from: string; to: string; sentence: string };
