@@ -254,14 +254,16 @@ selection and provisioning remain an operator responsibility.
 
 ## Audit posture
 
-Designed to pass `MCPAudit` / `mcp-trust` (Saagar's own tools): only the inbound MCP
-transport, no `shell_execution` / `file_access` / `destructive` / `exfiltration`, and no
-caller-controlled egress (the corpus is baked). All tools are annotated read-only with
-plain, non-injectable descriptions. `bash scripts/audit-mcp.sh` runs a connected scan.
+The server is read-only: it serves a baked corpus over the inbound MCP transport, runs no
+shell commands and makes no caller-controlled requests. All 12 tools are annotated read-only.
+`bash scripts/audit-mcp.sh` runs a connected `MCPAudit` check against a local copy.
 
-Dogfooding this server surfaced a substring-matching false-positive bug in MCPAudit (it
-matched `port` inside `portfolio://`); that fix lives in the MCPAudit repo and cut this
-server's findings 62 → 14. The genuine tool surface scans clean (`high_risk_servers: 0`).
+Result on December 24, 2026, with mcp-audit 3.0.0: **grade D**. The check found no shell,
+destructive or exfiltration capability in the tools, and counts no high-risk server
+(`high_risk_servers: 0`). The D comes from the listed resources. MCPAudit reads words such as
+"run" and "delete" in essay and note titles and summaries as signs of what a server can do, and
+reports 21 high findings that way. It also reports low and medium findings on four tools, for
+words such as "search", "url" and "update".
 
 ## Status
 
