@@ -136,9 +136,9 @@ and matching per-type counts. Index references must stay within their artifact
 directory. Both OPERANT files must be present together or both absent.
 Corpus generation is not required for ordinary fixture verification. `npm run
 probe:mcp` targets the live Worker by default, and the connected audit starts a
-local Worker and invokes the separately installed `mcp-audit` CLI (version 3 or later). Keep those
-separate from local gates; deployment and signing remain operator-gated as
-described below.
+local Worker and invokes the separately installed `mcp-audit` CLI (version 3 or
+later). Keep those separate from local gates; deployment and signing remain
+operator-gated as described below.
 
 ## Corpus updates
 
@@ -256,7 +256,10 @@ selection and provisioning remain an operator responsibility.
 
 The server is read-only: it serves a baked corpus over the inbound MCP transport, runs no
 shell commands and makes no caller-controlled requests. All 12 tools are annotated read-only.
-`bash scripts/audit-mcp.sh` runs a connected `MCPAudit` check against a local copy.
+`bash scripts/audit-mcp.sh` runs a connected `MCPAudit` check against a local copy. It starts
+Wrangler on a free loopback port, audits only that address, and stops Wrangler when it ends.
+It exits nonzero if the Worker was not connected or a requested check did not complete. Findings
+and the grade do not change the exit status.
 
 Result on December 24, 2026, with mcp-audit 3.0.0: **grade D**. The check found no shell,
 destructive or exfiltration capability in the tools, and counts no high-risk server
