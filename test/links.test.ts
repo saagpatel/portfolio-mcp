@@ -48,11 +48,15 @@ const CONTRACT: Array<[string, string, Array<[string, string, boolean]>]> = [
 	["a link in a heading and again below it", "## [N](/n)\n\nSee [the note](/n) for more.", [["/n", "N", true], ["/n", "See the note for more.", false]]],
 	["next to punctuation and quotes", "He said “read [this](/a).” Then [b](/b), (see [c](/c)), \"[d](/d)\" and [e](/e)'s.", [["/a", "He said “read this.”", false], ["/b", "Then b, (see c), \"d\" and e's.", false], ["/c", "Then b, (see c), \"d\" and e's.", false], ["/d", "Then b, (see c), \"d\" and e's.", false], ["/e", "Then b, (see c), \"d\" and e's.", false]]],
 	["a name with initials is never cut", "Read the essay by [J. Smith](/a) for context. Ask [A. B. Lee](/b).\n\nRead [I. M. Pei](/c) and [J.R.R. Tolkien](/d) too.", [["/a", "Read the essay by J. Smith for context.", false], ["/b", "Ask A. B. Lee.", false], ["/c", "Read I. M. Pei and J.R.R. Tolkien too.", false], ["/d", "Read I. M. Pei and J.R.R. Tolkien too.", false]]],
+	["a title with a full stop inside", "Before. In [Intelligence Is Rented. Verification Compounds.](/a) I argued that checks last. After.", [["/a", "In Intelligence Is Rented. Verification Compounds.", false]]],
+	["a card as one long link is cut as usual", "[The keystone essay. As agents write more of the code, the scarce resource shifts from production to checks. Read it.](/a)", [["/a", "The keystone essay.", true]]],
+	["a title that asks, in mid-sentence", "[Who Audits the Auditor?](/a) makes the case. See *[why](/b)?* and stop.", [["/a", "Who Audits the Auditor? makes the case.", false], ["/b", "See why? and stop.", false]]],
+	["a hard break and two brackets", "(a) and\\\nthe [note](/a) (b).", [["/a", "(a) and the note (b).", false]]],
 	["a label that ends the sentence", "Read [this note.](/n) Then stop.", [["/n", "Read this note.", false]]],
 	["a speech tag after a straight or a curly quote", "'Why?' she asked [him](/a). ‘Why?’ she asked [her](/b).", [["/a", "'Why?' she asked him.", false], ["/b", "‘Why?’ she asked her.", false]]],
 	["a whole parenthetical is unwrapped, a part is not", "Before. (The [note](/n) goes deeper.) After. Seen in (the [m](/m)) here.", [["/n", "The note goes deeper.", false], ["/m", "Seen in (the m) here.", false]]],
 	// Bare: no words outside the link's own words.
-	["a label of two sentences is bare", "[Why now? What changed?](/n)", [["/n", "Why now?", true]]],
+	["a label of two sentences is bare", "[Why now? What changed?](/n)", [["/n", "Why now? What changed?", true]]],
 	["words around the link are not bare", "[A](/a) is good. See [B](/b) and [C](/c).", [["/a", "A is good.", false], ["/b", "See B and C.", false], ["/c", "See B and C.", false]]],
 	// Images give their alt text; raw HTML gives no text.
 	["an image in a sentence", "![chart](/c.png) and [a](/a)", [["/a", "chart and a", false]]],
