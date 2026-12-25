@@ -4,7 +4,10 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
+import { corpus } from "../src/corpus";
 import handler from "../src/index";
+import { createReading } from "../src/reading";
+import { standsAlone } from "./helpers";
 
 const ENDPOINT = "http://localhost/mcp";
 const HEADERS = {
@@ -317,10 +320,8 @@ describe("MCP server over the Worker fetch handler", () => {
 				method: "tools/call",
 				params: { name: "find_reading_path", arguments: args },
 			});
-		const none = await call({
-			from: "writing/verification-capital",
-			to: "writing/the-handoff",
-		});
+		const lone = standsAlone(createReading(corpus));
+		const none = await call({ from: lone, to: "writing/the-handoff" });
 		expect(none.json.result).not.toHaveProperty("isError", true);
 		expect(textPayload(none.json)).toMatchObject({ found: false });
 		expect(String(textPayload(none.json).message)).toMatch(/^No path/);

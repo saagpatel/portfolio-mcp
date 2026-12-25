@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import { createReading, READING_NOTE } from "../src/reading";
-import { buildReadingGraph } from "./helpers";
+import { buildReadingGraph, standsAlone } from "./helpers";
 
 const reading = createReading(corpus);
 const graph = buildReadingGraph(
@@ -126,10 +126,8 @@ describe("find_reading_path over the real corpus", () => {
 	});
 
 	it("says plainly there is no path, and why", () => {
-		const out = reading.findPath(
-			"writing/verification-capital",
-			"writing/the-handoff",
-		);
+		// New links between pieces must not break this: ask for one that stands alone.
+		const out = reading.findPath(standsAlone(reading), "writing/the-handoff");
 		expect(out).toMatchObject({ found: false });
 		if ("message" in out) {
 			expect(out.message).toMatch(/^No path/);
