@@ -7,7 +7,6 @@
 # when the Worker was not connected or any requested check did not complete.
 # Findings and the grade do not change the exit status.
 set -euo pipefail
-set -m
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
@@ -20,12 +19,12 @@ WORK=""
 # shellcheck disable=SC2329 # run through the EXIT trap
 cleanup() {
 	if [[ -n "$WPID" ]]; then
-		kill -TERM -- "-$WPID" 2>/dev/null || true
+		kill -TERM "$WPID" 2>/dev/null || true
 		for _ in 1 2 3 4 5 6 7 8 9 10; do
-			kill -0 -- "-$WPID" 2>/dev/null || break
+			kill -0 "$WPID" 2>/dev/null || break
 			sleep 0.5
 		done
-		kill -KILL -- "-$WPID" 2>/dev/null || true
+		kill -KILL "$WPID" 2>/dev/null || true
 		wait "$WPID" 2>/dev/null || true
 	fi
 	[[ -z "$WORK" ]] || rm -rf "$WORK"
@@ -48,8 +47,9 @@ rm -f "$REPORT"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/portfolio-audit.XXXXXX")"
 LOG="$WORK/wrangler.log"
 
-# Port 0 asks the system for a free port. Wrangler prints the address it bound.
-"$WRANGLER" dev --ip 127.0.0.1 --port 0 --inspector-port 0 \
+# Port 0 asks the system for a free port. Wrangler prints the address it bound, in plain
+# text and at its normal log level whatever the caller's settings are.
+FORCE_COLOR=0 WRANGLER_LOG=log "$WRANGLER" dev --ip 127.0.0.1 --port 0 --inspector-port 0 \
 	--show-interactive-dev-session=false >"$LOG" 2>&1 &
 WPID=$!
 
@@ -72,16 +72,18 @@ fi
 echo "wrangler dev (pid $WPID) is listening on $URL"
 
 printf '{ "mcpServers": { "%s": { "type": "http", "url": "%s/mcp" } } }' "$NAME" "$URL" >"$WORK/mcp.json"
-printf 'fail_on:\n  coverage: true\nallow_servers:\n  - %s\n' "$NAME" >"$WORK/policy.yaml"
+printf 'fail_on:\n  coverage: true\n' >"$WORK/policy.yaml"
 
 echo "=== mcp-audit connected check ==="
 status=0
 mcp-audit check --config "$WORK/mcp.json" --connect-all \
 	--inject-check --ssrf-check --trifecta-check --shadow-check \
 	--policy "$WORK/policy.yaml" --details \
-	--output-json "$REPORT" || status=$?
+	--output-json "$WORK/report.json" || status=$?
 echo "mcp-audit exit status: $status"
-if [[ "$status" == 0 && ! -s "$REPORT" ]]; then
+if [[ -s "$WORK/report.json" ]]; then
+	mv "$WORK/report.json" "$REPORT"
+elif [[ "$status" == 0 ]]; then
 	echo "!! mcp-audit exited 0 but wrote no report" >&2
 	status=1
 fi

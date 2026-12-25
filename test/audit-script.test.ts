@@ -89,6 +89,9 @@ async function runScript(stubExit: number) {
 			PATH: `${bin}:${process.env.PATH ?? ""}`,
 			STUB_OUT: out,
 			STUB_EXIT: String(stubExit),
+			// Settings that change or hide the log line with Wrangler's address.
+			FORCE_COLOR: "1",
+			WRANGLER_LOG: "warn",
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
@@ -130,8 +133,7 @@ describe("scripts/audit-mcp.sh", () => {
 		expect(result.output).toContain(`listening on http://127.0.0.1:${port}`);
 		expect(result.answer).toContain("saagarpatel-portfolio");
 		expect(other.requests()).toBe(0);
-		expect(result.policy).toContain("coverage: true");
-		expect(result.policy).toContain("- saagarpatel-portfolio");
+		expect(result.policy).toBe("fail_on:\n  coverage: true\n");
 		expect(await refuses(`http://127.0.0.1:${port}/`)).toBe(true);
 	}, 150_000);
 
