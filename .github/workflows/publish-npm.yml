@@ -141,8 +141,16 @@ jobs:
     timeout-minutes: 10
     environment: npm
     permissions:
+      contents: read
       id-token: write  # npm trusted publishing and provenance
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: /scripts/check-npm-tarball.mjs
+          sparse-checkout-cone-mode: false
+
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -176,26 +184,12 @@ jobs:
           test "$(sha256sum < "$FILE" | cut -d ' ' -f 1)" = "$SHA256"
 
       # npm reads publishConfig from the tarball before it asks for the publish credential,
-      # and it could name another registry or proxy. So read the package as data first.
-      - name: Require this package, this version and no publish settings of its own
+      # and it could name another registry or proxy. So check the file as data first.
+      - name: Require exactly this package and version
         env:
           FILE: ${{ needs.build.outputs.file }}
           TAG: ${{ github.ref_name }}
-        run: |
-          cd tarball
-          # Files on disk, not pipes: a tar that fails halfway stops the step here.
-          tar -tzf "$FILE" > "$RUNNER_TEMP/names"
-          tar -tvzf "$FILE" > "$RUNNER_TEMP/details"
-          tar -xzOf "$FILE" package/package.json > "$RUNNER_TEMP/manifest"
-          expected="$(printf 'package/%s\n' LICENSE README.md dist/stdio.js package.json)"
-          plain="$(grep -c '^-' "$RUNNER_TEMP/details" || true)"  # regular files, no links
-          test "$(LC_ALL=C sort "$RUNNER_TEMP/names")" = "$expected" && test "$plain" -eq 4 ||
-            { echo "::error::unexpected files in the package"; exit 1; }
-          node -e '
-            const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            const ok = pkg.name === "saagar-portfolio-mcp" && `v${pkg.version}` === process.env.TAG
-              && !Object.hasOwn(pkg, "publishConfig");
-            if (!ok) { console.error("::error::unexpected name, version or publishConfig"); process.exit(1); }' < "$RUNNER_TEMP/manifest"
+        run: node source/scripts/check-npm-tarball.mjs "tarball/$FILE" "$TAG"
 
       - name: Publish the checked tarball
         env:
