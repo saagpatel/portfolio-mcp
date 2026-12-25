@@ -29,7 +29,7 @@ const PIN = {
 		"writing/who-audits-the-auditor",
 		"writing/words-we-had-to-invent",
 	],
-	lonePoints: 26, // the 12 essays, plus notes and chapters with no links
+	lonePoints: 26, // the 12 essays, plus notes and chapters with no link to or from another point
 	essayPairs: 1035, // 46 essays, every unordered pair
 	essayPairsJoined: 466, // joined when links are walked either way: 45 in 100
 	essayPairsForwardOnly: 108, // of 2070 ordered pairs, following links forward only: 5 in 100

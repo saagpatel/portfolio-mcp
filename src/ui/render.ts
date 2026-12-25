@@ -812,6 +812,10 @@ export function demoBody(view: DemoView, state: DemoState): string {
 
 export type ReadingState = { from: string; to: string };
 
+/** What a piece that stands alone lacks. It may still link to other pages. */
+const NO_LINK =
+	"no link in the text to or from another essay, note or numbered chapter";
+
 const READING_TYPES = [
 	["essay", "Essays"],
 	["note", "Field notes"],
@@ -976,7 +980,7 @@ export function readingMapSvg(
 	const loneCount = view.islands.length;
 	const loneCaption =
 		loneCount > 0
-			? `<text class="rm-caption" x="${view.frame.width / 2}" y="${view.frame.main_height + 24}" text-anchor="middle">${esc(plural(loneCount, "piece"))} with no links in or out</text>`
+			? `<text class="rm-caption" x="${view.frame.width / 2}" y="${view.frame.main_height + 24}" text-anchor="middle">${esc(plural(loneCount, "piece"))} with ${NO_LINK}</text>`
 			: "";
 	return `<svg class="rm-svg" viewBox="0 0 ${view.frame.width} ${view.frame.height}" role="img" aria-labelledby="rm-t rm-d" focusable="false">
 <title id="rm-t">Map of ${view.counts.points} pieces and ${view.counts.links} links</title>
@@ -1021,7 +1025,7 @@ export function readingLive(
 	} else {
 		const alone = [a, b].filter((p) => p.island).map((p) => p.title);
 		summary = alone.length
-			? `No path. “${esc(alone.join("” and “"))}” ${alone.length === 1 ? "has" : "have"} no links in or out in the text.`
+			? `No path. “${esc(alone.join("” and “"))}” ${alone.length === 1 ? "has" : "have"} ${NO_LINK}.`
 			: `No path: “${esc(a.title)}” and “${esc(b.title)}” are not joined by links Saagar wrote, in either direction.`;
 	}
 	const rest = `<div class="rm-map"><p class="shown rm-hint">Click a point to make it the end of the path.</p>${readingMapSvg(view, path, state)}</div>
@@ -1046,7 +1050,7 @@ function readingTail(view: ReadingMapView): string {
 			: "";
 	}).join("");
 	const stands = lone.length
-		? `<section class="rm-lones" aria-label="Pieces that stand alone"><h2 class="op-h2">Stand alone</h2><p class="note">Nothing in the text links to or from these ${esc(lone.length)} pieces.</p>${groups}</section>`
+		? `<section class="rm-lones" aria-label="Pieces that stand alone"><h2 class="op-h2">Stand alone</h2><p class="note">These ${esc(lone.length)} pieces have ${NO_LINK}.</p>${groups}</section>`
 		: "";
 	return `${hub}${stands}`;
 }
