@@ -1,3 +1,8 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { header, MODES, NAME, problem } from "../scripts/check-npm-tarball.mjs";
@@ -56,6 +61,29 @@ describe("check-npm-tarball", () => {
 			text("000000 \x00000000 \0", 183),
 		]);
 		expect(header("LICENSE", 1069).equals(written)).toBe(true);
+	});
+
+	it("also checks when it is started through a linked folder", () => {
+		const folder = mkdtempSync(join(tmpdir(), "check-npm-tarball-"));
+		try {
+			symlinkSync(
+				fileURLToPath(new URL("../scripts", import.meta.url)),
+				join(folder, "linked"),
+			);
+			const tarball = join(folder, "package.tgz");
+			const run = () =>
+				spawnSync(process.execPath, [
+					join(folder, "linked/check-npm-tarball.mjs"),
+					tarball,
+					TAG,
+				]).status;
+			writeFileSync(tarball, "text");
+			expect(run()).toBe(1);
+			writeFileSync(tarball, pack(all(files()), END));
+			expect(run()).toBe(0);
+		} finally {
+			rmSync(folder, { recursive: true });
+		}
 	});
 
 	it("passes the expected package", () => {

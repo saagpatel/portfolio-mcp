@@ -33,9 +33,10 @@ defaults:
 #   test     installs the dependencies and runs the tests.
 #   build    installs from the lock file with install scripts off, builds and
 #            packs. It reports the SHA-256 of the tarball.
-#   publish  holds id-token: write. It checks out nothing and installs and builds
-#            nothing. It takes the tarball from the build job by artifact id,
-#            checks the file listing and the SHA-256, and publishes that file.
+#   publish  holds id-token: write. It checks out only
+#            scripts/check-npm-tarball.mjs and installs and builds nothing. It
+#            takes the tarball from the build job by artifact id, checks its
+#            SHA-256, layout, name and version, and publishes that file.
 jobs:
   test:
     name: Test

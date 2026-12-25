@@ -5,7 +5,7 @@
 // archive differently from npm and miss what npm finds. So this does not interpret the
 // archive: gzip header, tar headers, padding and end have to be exactly npm's.
 // Usage: node check-npm-tarball.mjs TARBALL TAG
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { crc32, inflateRawSync } from "node:zlib";
 
@@ -114,7 +114,7 @@ export function problem(raw, tag) {
 
 if (
 	process.argv[1] &&
-	import.meta.url === pathToFileURL(process.argv[1]).href
+	import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href
 ) {
 	const found = problem(readFileSync(process.argv[2]), process.argv[3]);
 	if (found) {
