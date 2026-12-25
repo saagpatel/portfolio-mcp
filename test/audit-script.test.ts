@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import {
 	chmodSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -21,6 +22,7 @@ const SCRIPTS = join(__dirname, "..", "scripts");
 const STUB = `#!/usr/bin/env bash
 set -euo pipefail
 if [[ "\${1:-}" == "--version" ]]; then echo "mcp-audit, version 3.0.0"; exit 0; fi
+printf '%s\n' "$@" >"$STUB_OUT/arguments"
 config=""; policy=""; report=""
 while [[ $# -gt 0 ]]; do
 	case "$1" in
@@ -33,7 +35,7 @@ done
 url="$(sed -n 's/.*"url": "\\([^"]*\\)".*/\\1/p' "$config")"
 printf '%s' "$url" >"$STUB_OUT/url"
 cp "$policy" "$STUB_OUT/policy"
-printf '{}' >"$report"
+printf '%s' "$STUB_REPORT" >"$report"
 curl -s -X POST -H 'content-type: application/json' \\
 	-H 'accept: application/json, text/event-stream' \\
 	--data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"stub","version":"0"}}}' \\
@@ -73,7 +75,7 @@ async function occupyDefaultPort(): Promise<{ requests: () => number }> {
 	return { requests: () => requests };
 }
 
-async function runScript(stubExit: number) {
+async function runScript(stubExit: number, stubReport = "{}") {
 	temp = mkdtempSync(join(tmpdir(), "audit-script-"));
 	const bin = join(temp, "bin");
 	const out = join(temp, "out");
@@ -89,6 +91,9 @@ async function runScript(stubExit: number) {
 			PATH: `${bin}:${process.env.PATH ?? ""}`,
 			STUB_OUT: out,
 			STUB_EXIT: String(stubExit),
+			STUB_REPORT: stubReport,
+			// Not the checkout's own report: that one is somebody's real result.
+			AUDIT_REPORT: join(out, "report.json"),
 			// Settings that change or hide the log line with Wrangler's address.
 			FORCE_COLOR: "1",
 			WRANGLER_LOG: "warn",
@@ -109,6 +114,8 @@ async function runScript(stubExit: number) {
 		url: readFileSync(join(out, "url"), "utf8"),
 		policy: readFileSync(join(out, "policy"), "utf8"),
 		answer: readFileSync(join(out, "answer"), "utf8"),
+		arguments: readFileSync(join(out, "arguments"), "utf8").split("\n"),
+		report: existsSync(join(out, "report.json")),
 	};
 }
 
@@ -134,6 +141,17 @@ describe("scripts/audit-mcp.sh", () => {
 		expect(result.answer).toContain("saagarpatel-portfolio");
 		expect(other.requests()).toBe(0);
 		expect(result.policy).toBe("fail_on:\n  coverage: true\n");
+		expect(result.arguments[0]).toBe("check");
+		expect(result.arguments).toEqual(
+			expect.arrayContaining([
+				"--connect-all",
+				"--inject-check",
+				"--ssrf-check",
+				"--trifecta-check",
+				"--shadow-check",
+			]),
+		);
+		expect(result.report).toBe(true);
 		expect(await refuses(`http://127.0.0.1:${port}/`)).toBe(true);
 	}, 150_000);
 
@@ -141,7 +159,15 @@ describe("scripts/audit-mcp.sh", () => {
 		const result = await runScript(2);
 		expect(result.status).toBe(2);
 		expect(result.output).toContain("mcp-audit exit status: 2");
+		expect(result.report).toBe(true);
 		const port = Number(new URL(result.url).port);
 		expect(await refuses(`http://127.0.0.1:${port}/`)).toBe(true);
+	}, 150_000);
+
+	it("fails when the check passes but its report cannot be read", async () => {
+		const result = await runScript(0, '{"audits": [');
+		expect(result.status).toBe(1);
+		expect(result.output).toContain("wrote no readable report");
+		expect(result.report).toBe(false);
 	}, 150_000);
 });

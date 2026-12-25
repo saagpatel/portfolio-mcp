@@ -11,7 +11,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 NAME="saagarpatel-portfolio"
-REPORT="$ROOT/.audit-report.json"
+REPORT="${AUDIT_REPORT:-$ROOT/.audit-report.json}"
 WRANGLER="$ROOT/node_modules/.bin/wrangler"
 WPID=""
 WORK=""
@@ -81,10 +81,11 @@ mcp-audit check --config "$WORK/mcp.json" --connect-all \
 	--policy "$WORK/policy.yaml" --details \
 	--output-json "$WORK/report.json" || status=$?
 echo "mcp-audit exit status: $status"
-if [[ -s "$WORK/report.json" ]]; then
+if node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' \
+	"$WORK/report.json" 2>/dev/null; then
 	mv "$WORK/report.json" "$REPORT"
 elif [[ "$status" == 0 ]]; then
-	echo "!! mcp-audit exited 0 but wrote no report" >&2
+	echo "!! mcp-audit exited 0 but wrote no readable report" >&2
 	status=1
 fi
 exit "$status"
