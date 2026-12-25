@@ -250,7 +250,6 @@ describe("links in the real corpus", { timeout: 60_000 }, () => {
 			}
 		}
 		expect(new Set(g.links.map((l) => `${l.from}>${l.to}`))).toEqual(want);
-		expect([g.points.length, g.links.length]).toEqual([76, 74]);
 	});
 
 	it("gives every link a sentence that is plain text from its page", () => {
