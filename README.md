@@ -136,7 +136,7 @@ and matching per-type counts. Index references must stay within their artifact
 directory. Both OPERANT files must be present together or both absent.
 Corpus generation is not required for ordinary fixture verification. `npm run
 probe:mcp` targets the live Worker by default, and the connected audit starts a
-local Worker and invokes the separately installed `mcp-audit` CLI. Keep those
+local Worker and invokes the separately installed `mcp-audit` CLI (version 3 or later). Keep those
 separate from local gates; deployment and signing remain operator-gated as
 described below.
 

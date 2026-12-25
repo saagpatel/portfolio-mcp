@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Connected MCPAudit scan of this server against a local wrangler instance.
+# Connected MCPAudit check of this server against a local wrangler instance.
+# Needs mcp-audit 3 or later (the check command). It connects only to the local
+# server named in the temporary config below.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -42,11 +44,11 @@ if [[ "$ready" != 1 ]]; then
 	exit 1
 fi
 
-echo "=== mcp-audit connected scan ==="
+echo "=== mcp-audit connected check ==="
 scanner_status=0
-if mcp-audit scan --config "$CFG" --config-only \
+if mcp-audit check --config "$CFG" --connect-all \
 	--inject-check --ssrf-check --trifecta-check --shadow-check \
-	--json "$REPORT" --verbose; then
+	--output-json "$REPORT" --verbose; then
 	scanner_status=0
 else
 	scanner_status=$?
@@ -61,20 +63,21 @@ import json, sys
 with open(sys.argv[1], encoding="utf-8") as report_file:
     data = json.load(report_file)
 print("top-level keys:", list(data) if isinstance(data, dict) else type(data).__name__)
-servers = data.get("servers", []) if isinstance(data, dict) else []
-for server in servers:
-    print(f"\nSERVER: {server.get('name')}")
-    for key in ("risk_score", "risk", "grade", "transport", "permissions"):
-        if key in server:
-            print(f"  {key}: {server[key]}")
-    findings = server.get("findings", [])
-    print(f"  findings: {len(findings)}")
-    for finding in findings:
-        print(
-            f"    - [{finding.get('severity', '?')}] "
-            f"{finding.get('rule_id', finding.get('id', ''))}: "
-            f"{finding.get('title', finding.get('message', ''))}"
-        )
+audits = data.get("audits", []) if isinstance(data, dict) else []
+for audit in audits:
+    print(f"\nSERVER: {audit.get('server', {}).get('name')}")
+    print(f"  connection: {audit.get('connection_status')}")
+    print(f"  risk_score: {audit.get('risk_score')}")
+    for key, value in audit.items():
+        if key.endswith("_findings") and isinstance(value, list) and value:
+            print(f"  {key}: {len(value)}")
+            for finding in value:
+                if isinstance(finding, dict):
+                    print(
+                        f"    - [{finding.get('severity', '?')}] "
+                        f"{finding.get('rule_id', finding.get('id', ''))}: "
+                        f"{finding.get('title', finding.get('message', ''))}"
+                    )
 PY
 else
 	echo "scanner did not write a report"
