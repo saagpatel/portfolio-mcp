@@ -45,7 +45,7 @@ SSRF / exfil surface).
 | `show_operant_results` | OPERANT calibration-profile cards plus a playable demo scored with OCS (MCP App); optional `section` |
 | `play_demo` | Play a corpus demo (MCP App). Optional `demo` selects `interleaving` (default) or `failure-museum` |
 | `find_reading_path` | The shortest chain of links joining two essays, notes or book chapters, by document ids `from` and `to`. Each step has its direction ("linked from" when walked against a link), the sentence that holds the link, and the page address. A plain "no path" when they are not joined |
-| `show_reading_map` | The Reading map (MCP App): every essay, note and numbered chapter and the links between them, with start and end pickers (optional `from`, `to`), the path lit with its sentences, the most load-bearing essay, and the pieces that stand alone |
+| `show_reading_map` | The Reading map (MCP App): every essay, note and numbered chapter and the links between them, the most load-bearing essay, and the pieces that stand alone. Optional `from`, `to` |
 
 ## MCP Apps
 
@@ -119,6 +119,7 @@ src/
   graph.ts            link graph over essays, notes, chapters: paths, islands, cut points (pure)
   reading.generated.ts the points and links, built from the corpus by make check, npm test, build:cli and wrangler (git-ignored)
   layout.ts           seeded force layout for the reading map (pure)
+  reading.ts          the two reading tools over the baked points and links (pure)
   links.ts            links between essays, notes, chapters, with the sentence behind each (pure, runs at build time)
   sentences.ts        where each sentence of a paragraph starts and ends (pure)
   tools.ts            createTools(corpus) -> the tools (pure, injectable)
@@ -279,9 +280,10 @@ selection and provisioning remain an operator responsibility.
 ## Audit posture
 
 The server is read-only: it serves a baked corpus over the inbound MCP transport, runs no
-shell commands and makes no caller-controlled requests. All 12 tools are annotated read-only.
+shell commands and makes no caller-controlled requests. All 14 tools are annotated read-only.
 
-Result of `MCPAudit` on December 24, 2026, with mcp-audit 3.0.0: **grade D**. The check found
+Result of `MCPAudit` on December 24, 2026, with mcp-audit 3.0.0, before the two reading tools
+were added: **grade D**. The check found
 no shell, destructive or exfiltration capability in the tools, and counts no high-risk server
 (`high_risk_servers: 0`). The D comes from the listed resources. MCPAudit reads words such as
 "run" and "delete" in essay and note titles and summaries as signs of what a server can do, and

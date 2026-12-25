@@ -80,7 +80,12 @@ export function createReading(corpus: Corpus) {
 	/** A helpful error for an id that is not a point of the map. */
 	function unknown(id: string): { error: string } {
 		const { points } = get();
-		const q = id.trim().toLowerCase();
+		// "/writing/x" and a full page address point at the same id.
+		const q = id
+			.trim()
+			.toLowerCase()
+			.replace(/^(https?:\/\/[^/]+)?\/+/, "");
+		const shown = id.length > 100 ? `${id.slice(0, 99)}…` : id;
 		if (Object.hasOwn(corpus.documents, id)) {
 			return {
 				error:
@@ -102,7 +107,7 @@ export function createReading(corpus: Corpus) {
 				: [];
 		const hint = close.length ? ` Did you mean ${close.join(", ")}?` : "";
 		return {
-			error: `No document with id "${id}" in the reading map.${hint} Call list_corpus to see available ids, e.g. "writing/the-handoff".`,
+			error: `No document with id "${shown}" in the reading map.${hint} Call list_corpus to see available ids, e.g. "writing/the-handoff".`,
 		};
 	}
 
@@ -216,7 +221,7 @@ export function createReading(corpus: Corpus) {
 		});
 		const essays = g.points.filter((p) => p.type === "essay").map((p) => p.id);
 		const pairs = reachability(g.core, essays);
-		const top = hub(g.core);
+		const top = hub(g.core, essays);
 		const topPoint = top ? g.byId.get(top.id) : undefined;
 		return {
 			view: "reading-map",

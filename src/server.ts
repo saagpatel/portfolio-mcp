@@ -39,7 +39,7 @@ const INSTRUCTIONS =
 	"and play_demo the site's interactive demos (interleaving, failure-museum), " +
 	"as interactive views in hosts that support MCP Apps and as JSON elsewhere. " +
 	"find_reading_path joins two pieces by the links Saagar wrote, with the sentence " +
-	"behind each step, and show_reading_map draws every piece and link.";
+	"behind each step, and show_reading_map gives every essay, note and numbered chapter with its links.";
 
 // MCP Apps (UI extension): each app is a ui:// HTML resource; a tool points at
 // it through _meta.ui.resourceUri (plus the legacy flat key older hosts read).
