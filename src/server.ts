@@ -18,7 +18,7 @@ import { APP_MIME_TYPE, type AppView, appHtml } from "./ui/html";
 
 const tools = createTools(corpus); // builds the BM25 index once per isolate
 
-export const SERVER_INFO = { name: "saagarpatel-portfolio", version: "0.1.0" };
+export const SERVER_INFO = { name: "saagarpatel-portfolio", version: "0.2.0" };
 
 const SECTIONS = [
 	"essay",
