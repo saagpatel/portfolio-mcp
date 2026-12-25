@@ -42,7 +42,7 @@ jobs:
         with:
           node-version-file: .node-version
       # A re-bake PR lands on this check alone, so it may change only the
-      # generated corpus, the reading graph baked from it and the pin; generator changes go through two-key.
+      # generated corpus and its pin; generator changes go through two-key.
       - name: Re-bake PRs change only the corpus and its pin
         if: github.event_name == 'pull_request'
         env:
@@ -50,9 +50,9 @@ jobs:
         run: |
           changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
           if printf '%s\n' "$changed" | grep -qx 'src/corpus.generated.ts'; then
-            other=$(printf '%s\n' "$changed" | grep -vxE 'src/corpus\.generated\.ts|src/reading\.generated\.ts|corpus\.source\.json' || true)
+            other=$(printf '%s\n' "$changed" | grep -vxE 'src/corpus\.generated\.ts|corpus\.source\.json' || true)
             if [ -n "$other" ]; then
-              echo "::error::A PR that changes src/corpus.generated.ts may change only it, src/reading.generated.ts and corpus.source.json. Also changed:"
+              echo "::error::A PR that changes src/corpus.generated.ts may change only it and corpus.source.json. Also changed:"
               printf '%s\n' "$other"
               exit 1
             fi

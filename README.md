@@ -116,6 +116,7 @@ src/
   bm25.ts             dependency-free BM25 + snippet (pure)
   links.ts            links between essays, notes, chapters, with the sentence behind each (pure)
   graph.ts            link graph over essays, notes, chapters: paths, islands, cut points (pure)
+  reading.generated.ts the points and links, built from the corpus by npm ci, make check and wrangler (git-ignored)
   layout.ts           seeded force layout for the reading map (pure)
   reading.ts          find_reading_path and show_reading_map data (pure)
   tools.ts            createTools(corpus) -> the tools (pure, injectable)
