@@ -465,6 +465,33 @@ describe("reading map renderers", () => {
 		expect(labels.length).toBeGreaterThanOrEqual(path.steps.length + 1);
 	});
 
+	it("keeps the labels of a path apart, for every pair of essays", () => {
+		const essays = view.points.filter((p) => p.type === "essay" && !p.island);
+		const label = /x="([\d.]+)" y="([\d.-]+)" text-anchor="(\w+)">([^<]*)/g;
+		let clashes = 0;
+		for (const a of essays) {
+			for (const b of essays) {
+				if (a.id >= b.id) continue;
+				const ends = { from: a.id, to: b.id };
+				const svg = readingMapSvg(view, readingPath(view, ends), ends);
+				const boxes = [...svg.matchAll(label)]
+					.filter((m) => m[3] !== "middle")
+					.map(([, x, y, side, text]) => {
+						const w = (text ?? "").length * 7;
+						const x0 = side === "end" ? Number(x) - w : Number(x);
+						return { x0, x1: x0 + w, y: Number(y) };
+					});
+				boxes.forEach((p, i) => {
+					for (const q of boxes.slice(i + 1)) {
+						if (p.x0 < q.x1 && q.x0 < p.x1 && Math.abs(p.y - q.y) < 12)
+							clashes++;
+					}
+				});
+			}
+		}
+		expect(clashes).toBe(0);
+	});
+
 	it("says no path plainly, and says when a piece stands alone", () => {
 		const lone = view.islands[0] ?? "";
 		const other = view.points.find((p) => !p.island)?.id ?? "";

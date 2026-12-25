@@ -935,7 +935,7 @@ export function readingMapSvg(
 		litNodes += `<g class="rm-node rm-${p.type} rm-on${end ? " rm-end" : ""}" data-rm-node="${esc(p.id)}">${shape(p, radius(p) + (end ? 4 : 2))}<title>${esc(p.title)}</title></g>`;
 	}
 	// Labels: the path in order, then the hub and the picked ends. Each takes
-	// the first of four spots (right or left of its point, above or below)
+	// the first spot (right or left of its point, near or a line further off)
 	// that does not run into a label already placed.
 	const order: string[] = [];
 	if (path?.found) order.push(path.from, ...path.steps.map((s) => s.to));
@@ -951,15 +951,9 @@ export function readingMapSvg(
 		const label = `${clip(p.title, 38)}${isHub ? " (hub)" : ""}`;
 		const w = label.length * 8.4;
 		const preferLeft = p.x > width * 0.6;
-		const spots = [
-			[preferLeft, false],
-			[preferLeft, true],
-			[!preferLeft, false],
-			[!preferLeft, true],
-		] as const;
-		const box = (left: boolean, below: boolean) => {
+		const box = (left: boolean, drop: number) => {
 			const x0 = left ? p.x - 12 - w : p.x + 12;
-			const base = p.y + (below ? 20 : -10);
+			const base = p.y + drop;
 			return { x0, x1: x0 + w, y0: base - 14, y1: base + 5, left, base };
 		};
 		const fits = (b: ReturnType<typeof box>): boolean =>
@@ -968,7 +962,9 @@ export function readingMapSvg(
 			!placed.some(
 				(o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0,
 			);
-		const candidates = spots.map(([l, b]) => box(l, b));
+		const candidates = [-10, 20, -30, 40, -50, 60].flatMap((drop) =>
+			[preferLeft, !preferLeft].map((left) => box(left, drop)),
+		);
 		const chosen =
 			candidates.find(fits) ?? (candidates[0] as (typeof candidates)[number]);
 		placed.push(chosen);
