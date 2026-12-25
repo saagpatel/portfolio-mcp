@@ -76,7 +76,7 @@ const CONTRACT: Array<[string, string, Array<[string, string, boolean]>]> = [
 	["a list item and a quote", "- Read [a](/a) first. Then stop.\n1. [b](/b)\n   continued.\n\n> See [c](/c)\n> for context.", [["/a", "Read a first.", false], ["/b", "b continued.", false], ["/c", "See c for context.", false]]],
 	["a link in a heading and again below it", "## [N](/n)\n\nSee [the note](/n) for more.", [["/n", "N", true], ["/n", "See the note for more.", false]]],
 	["next to punctuation and quotes", "He said “read [this](/a).” Then [b](/b), (see [c](/c)), \"[d](/d)\" and [e](/e)'s.", [["/a", "He said “read this.”", false], ["/b", "Then b, (see c), \"d\" and e's.", false], ["/c", "Then b, (see c), \"d\" and e's.", false], ["/d", "Then b, (see c), \"d\" and e's.", false], ["/e", "Then b, (see c), \"d\" and e's.", false]]],
-	["a name with initials is never cut", "Read the essay by [J. Smith](/a) for context. Ask [A. B. Lee](/b).", [["/a", "Read the essay by J. Smith for context.", false], ["/b", "Ask A. B. Lee.", false]]],
+	["a name with initials is never cut", "Read the essay by [J. Smith](/a) for context. Ask [A. B. Lee](/b).\n\nRead [I. M. Pei](/c) and [J.R.R. Tolkien](/d) too.", [["/a", "Read the essay by J. Smith for context.", false], ["/b", "Ask A. B. Lee.", false], ["/c", "Read I. M. Pei and J.R.R. Tolkien too.", false], ["/d", "Read I. M. Pei and J.R.R. Tolkien too.", false]]],
 	["a label that ends the sentence", "Read [this note.](/n) Then stop.", [["/n", "Read this note.", false]]],
 	["a speech tag after a straight or a curly quote", "'Why?' she asked [him](/a). ‘Why?’ she asked [her](/b).", [["/a", "'Why?' she asked him.", false], ["/b", "‘Why?’ she asked her.", false]]],
 	["a whole parenthetical is unwrapped, a part is not", "Before. (The [note](/n) goes deeper.) After. Seen in (the [m](/m)) here.", [["/n", "The note goes deeper.", false], ["/m", "Seen in (the m) here.", false]]],
@@ -109,7 +109,7 @@ describe("the contract of extractOccurrences", () => {
 		}
 		expect(() =>
 			extractOccurrences(
-				'<article>x</article> <repo>\n\n<!-- Old: <a href="/n">n</a> -->\n\n<div title="<a href=/n>">x</div>',
+				'<article>x</article> <repo>\n\n<!-- Old: <a href="/n">n</a> -->\n\n<div title="<a href=/n>">x</div>\n\n<textarea>Copy <a href="/n"> here</textarea>',
 			),
 		).not.toThrow();
 	});
