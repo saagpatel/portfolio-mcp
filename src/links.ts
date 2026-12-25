@@ -193,13 +193,19 @@ export function extractOccurrences(
 			.toLowerCase();
 	for (const { text, spans } of blocksOf(markdown, name)) {
 		// A stop inside a short link is part of a title. A longer one is a card.
+		const joins = (s: { start: number; end: number }, cut: number) =>
+			s.start < cut &&
+			(cut < s.end ||
+				// "[One. Two.](/a) makes the case": the title's own last stop.
+				(cut === s.end &&
+					(/^\s+\p{Ll}/u.test(text.slice(cut)) ||
+						/[.!?]\s/.test(text.slice(s.start, s.end)))));
 		const titles = spans.filter((s) => s.end - s.start <= 100);
 		const ranges: Array<[number, number]> = [];
 		for (const [from, to] of sentenceRanges(text)) {
 			const last = ranges.at(-1);
 			const cut = last?.[1] ?? 0;
-			if (last && titles.some((s) => s.start < cut && cut < s.end))
-				last[1] = to;
+			if (last && titles.some((s) => joins(s, cut))) last[1] = to;
 			else ranges.push([from, to]);
 		}
 		for (const span of spans) {
