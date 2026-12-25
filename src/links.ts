@@ -82,7 +82,9 @@ export function sentenceRanges(text: string): Array<[number, number]> {
 		const next = after.replace(/^[("“‘'[]+/, "")[0];
 		if (!next) continue;
 		const last = m[1].slice(-1);
-		if (/[a-z]/.test(next) && last === ".") continue;
+		// A lowercase word after a full stop, or after a closing quote ("why?" she
+		// said), carries on the same sentence.
+		if (/[a-z]/.test(next) && (last === "." || /["”’]/.test(m[2]))) continue;
 		const before = text.slice(start, m.index + m[1].length - 1);
 		const raw = before.match(/[\p{L}\p{N}.]+$/u)?.[0] ?? "";
 		if (last === "." && m[1].length === 1) {
@@ -153,20 +155,19 @@ function readBlock(nodes: readonly Nodes[], defs: Map<string, string>): Block {
 	const add = (s: string): void => {
 		block.text += s.replace(/\s+/g, " ");
 	};
+	const closeAnchor = (): void => {
+		if (anchor) block.spans.push({ ...anchor, end: block.text.length });
+		anchor = undefined;
+	};
 	const html = (raw: string): void => {
 		for (const m of raw.matchAll(HTML)) {
 			const name = m[3]?.toLowerCase();
 			if (name === "a") {
-				if (m[2] && anchor) {
-					block.spans.push({ ...anchor, end: block.text.length });
-					anchor = undefined;
-				} else if (!m[2]) {
-					const href = HREF.exec(m[4]);
-					const value = href?.[1] ?? href?.[2] ?? href?.[3];
-					anchor =
-						value === undefined
-							? undefined
-							: { href: decode(value), start: block.text.length };
+				closeAnchor();
+				const href = m[2] ? undefined : HREF.exec(m[4]);
+				const value = href?.[1] ?? href?.[2] ?? href?.[3];
+				if (value !== undefined) {
+					anchor = { href: decode(value), start: block.text.length };
 				}
 			} else if (name) {
 				if (BLOCKISH.test(name)) add(" ");
@@ -204,6 +205,7 @@ function readBlock(nodes: readonly Nodes[], defs: Map<string, string>): Block {
 		}
 	};
 	for (const n of nodes) walk(n);
+	closeAnchor(); // a browser keeps an unclosed anchor open to the block's end
 	return block;
 }
 
