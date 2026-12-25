@@ -1,3 +1,5 @@
+import { Window } from "happy-dom";
+import type { Element } from "happy-dom";
 import { marked } from "marked";
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
@@ -6,6 +8,7 @@ import {
 	type GraphDoc,
 	isReadingPoint,
 	normalizeAddress,
+	type Occurrence,
 	readingLinks,
 	splitSentences,
 } from "../src/links";
@@ -109,7 +112,15 @@ const CASES: Array<[string, string, string[][]]> = [
 	["unresolved reference", "See [x][nope] and [y].", []],
 	["html anchors", "See <a href=\"/a\">the *note*</a>. Then <a href='/b'>b</a> or <a class=x href=/c>c</a>.", [["/a", "See the note."], ["/b", "Then b or c."], ["/c", "Then b or c."]]],
 	["html block and comment", "<p>See <a href=\"/a?x=1&amp;y=2\">A</a> here.</p>\n\n<!-- [x](/c) <a href=\"/d\">d</a> -->\n\nEnd.", [["/a?x=1&y=2", "See A here."]]],
-	["html anchor never closed, or closed twice", "<a href=\"/h\">text\n\n</a>x <a href=\"/i\">y<a href=\"/j\">z</a></a>", [["/h", "text"], ["/i", "x yz"], ["/j", "x yz"]]],
+	["html anchors nested or never closed", "See <a href=\"/h\">one <a href=\"/i\">two</a> three</a> and <a href=\"/j\">four", [["/h", "See one two three and four"], ["/i", "See one two three and four"], ["/j", "See one two three and four"]]],
+	["data-href is not href", "<a data-href=\"/old\" href=\"/new\">note</a> and <a data-href=\"/only\">x</a>.", [["/new", "note and x."]]],
+	["character references in raw HTML", "<p>Bad &#1114112; and &#x41; <a href=\"/x&#x2F;y&amp;z\">a</a></p>", [["/x/y&z", "Bad \uFFFD and A a"]]],
+	["adjacent paragraphs in a div", "<div><p>Related</p><p>Read <a href=\"/n\">this</a>.</p></div>", [["/n", "Read this."]]],
+	["a heading and a list item in raw HTML", "<h2>Title</h2><ul><li>One</li><li>See <a href=\"/n\">n</a>.</li></ul>", [["/n", "See n."]]],
+	["br is a space; script, style and comments give nothing", "a<br>b <a href=\"/a\">c</a>\n\n<script>var x = 1;</script>\n\n<style>.e{}</style>\n\n<!-- f -->", [["/a", "a b c"]]],
+	["an image gives its words but no link", "<p><img src=\"/i.png\" alt=\"chart\"> and <a href=\"/a\"><img src=\"/j.png\" alt=\"icon\"></a></p>", [["/a", "chart and icon"]]],
+	["an anchor around blocks is one link", "<div><a href=\"/h\"><p>One.</p><p>Two.</p></a></div>", [["/h", "One."]]],
+	["an anchor with nothing to see", "<a href=\"/h\"></a>Text <a href=\"/i\"> </a>here.", []],
 	["two links in one sentence", 'Both [A](/a) and [B](/b "title") matter. Yes.', [["/a", "Both A and B matter."], ["/b", "Both A and B matter."]]],
 	["sentence ends in a quote", "He said “read [this](/a).” Then left.", [["/a", "He said “read this.”"]]],
 	["a speech tag after the quote", "“Is it [this](/a)?” she asked. “Yes.”", [["/a", "“Is it this?” she asked."]]],
@@ -192,6 +203,17 @@ describe("readingLinks over made-up documents", () => {
 		expect(isReadingPoint({ id: "writing/index", type: "page" })).toBe(false);
 	});
 
+	it("lets a later sentence that explains the link replace a bare one", () => {
+		const body =
+			'<div><p>Related</p><p><a href="/notes/n">Note n</a></p></div>\n\nSee <a href="/notes/n">the note</a> for more.';
+		const one = doc("writing/one", "essay", body);
+		const two = doc("notes/n", "note", "Hello.");
+		const out = readingLinks([one, two], "https://saagarpatel.dev");
+		expect(out.links.map((l) => l.sentence)).toEqual([
+			"See the note for more.",
+		]);
+	});
+
 	it("makes one link per ordered pair, whatever the address form, without self links", () => {
 		expect(g.links.map((l) => `${l.from}>${l.to}`)).toEqual([
 			"writing/one>notes/n",
@@ -207,31 +229,76 @@ describe("readingLinks over made-up documents", () => {
 	});
 });
 
-// ---- the real corpus, checked against a second Markdown parser ----
+// ---- checked against a second Markdown parser and a real HTML document ----
 
-const RENDER_HREF = /<a\b[^>]*?\bhref="([^"]*)"/g;
-const decode = (s: string) => s.replace(/&amp;/g, "&").replace(/&quot;/g, '"');
-const rendered = new Map<string, string>();
-const render = (md: string) => {
-	if (!rendered.has(md)) rendered.set(md, marked.parse(md, { async: false }));
-	return rendered.get(md) ?? "";
-};
+const rendered = new Map<string, Element[]>();
+/** The anchors of the page marked renders, read from a parsed document. */
+function anchors(md: string): Element[] {
+	if (!rendered.has(md)) {
+		const doc = new Window().document;
+		doc.body.innerHTML = marked.parse(md, { async: false });
+		for (const img of doc.querySelectorAll("img")) {
+			img.replaceWith(doc.createTextNode(img.getAttribute("alt") ?? ""));
+		}
+		rendered.set(md, [...doc.querySelectorAll("a[href]")]);
+	}
+	return rendered.get(md) ?? [];
+}
+const words = (s: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
+
+/** Problems in the occurrences of one document: each must be its own anchor's
+ * href, with a sentence that holds the anchor's words and sits in its block. */
+function mismatches(md: string, found: Occurrence[]): string[] {
+	const list = anchors(md);
+	if (list.length !== found.length) return [`${list.length} anchors`];
+	return list.flatMap((a, i) => {
+		const block = a.closest("p,li,td,th,h1,h2,h3,h4,h5,h6");
+		const sentence = found[i]?.sentence ?? "";
+		const text = words(a.textContent);
+		// The sentence holds the opening words of the anchor (a link can run on).
+		const ok =
+			found[i]?.href === a.getAttribute("href") &&
+			sentence.includes(text.slice(0, 12)) &&
+			(!block || words(block.textContent).includes(sentence));
+		return ok ? [] : [`${a.getAttribute("href")}: ${sentence}`];
+	});
+}
+
+describe("links against a rendered page", () => {
+	const md = "Read [alpha](/a) first. Then [beta](/b) later.";
+
+	it("ties each sentence to its own anchor, so swapped sentences fail", () => {
+		const found = extractOccurrences(md);
+		expect(mismatches(md, found)).toEqual([]);
+		const swapped = [
+			{ ...found[0], sentence: found[1].sentence },
+			{ ...found[1], sentence: found[0].sentence },
+		] as Occurrence[];
+		expect(mismatches(md, swapped).length).toBe(2);
+	});
+
+	it("reads single-quoted and unquoted raw HTML the way the page does", () => {
+		const raw =
+			"See <a href='/a'>A</a> and <a href=/b>B</a> and <a HREF=\"/c\">C</a>.";
+		expect(extractOccurrences(raw).map((o) => o.href)).toEqual([
+			"/a",
+			"/b",
+			"/c",
+		]);
+		expect(mismatches(raw, extractOccurrences(raw))).toEqual([]);
+	});
+});
 
 describe("links in the real corpus", { timeout: 60_000 }, () => {
 	const docs = Object.values(corpus.documents);
 	const g = readingLinks(docs, corpus.index.site);
 	const site = new URL(corpus.index.site).hostname;
 
-	it("finds every href the rendered page has, and no other", () => {
+	it("finds every href the rendered page has, in order, with its own sentence", () => {
 		let total = 0;
 		for (const d of docs) {
-			const rendered = [...render(d.body_markdown).matchAll(RENDER_HREF)]
-				.map((m) => decode(m[1]))
-				.sort();
-			const found = extractOccurrences(d.body_markdown)
-				.map((o) => o.href)
-				.sort();
-			expect(found, d.id).toEqual(rendered);
+			const found = extractOccurrences(d.body_markdown);
+			expect(mismatches(d.body_markdown, found), d.id).toEqual([]);
 			total += found.length;
 		}
 		expect(total).toBeGreaterThan(1000);
@@ -244,28 +311,13 @@ describe("links in the real corpus", { timeout: 60_000 }, () => {
 		);
 		const want = new Set<string>();
 		for (const d of points) {
-			for (const m of render(d.body_markdown).matchAll(RENDER_HREF)) {
-				const to = idAt.get(normalizeAddress(decode(m[1]), d.url, site));
+			for (const a of anchors(d.body_markdown)) {
+				const to = idAt.get(
+					normalizeAddress(a.getAttribute("href") ?? "", d.url, site),
+				);
 				if (to && to !== d.id) want.add(`${d.id}>${to}`);
 			}
 		}
 		expect(new Set(g.links.map((l) => `${l.from}>${l.to}`))).toEqual(want);
-	});
-
-	it("gives every link a sentence that is plain text from its page", () => {
-		for (const link of g.links) {
-			const page = render(corpus.documents[link.from]?.body_markdown ?? "")
-				.replace(/<\/(p|li|h\d|td|th|tr|blockquote|pre)>|<br\s*\/?>/g, " ")
-				.replace(/<[^>]*>/g, "")
-				.replace(/&#39;/g, "'")
-				.replace(/&quot;/g, '"')
-				.replace(/&lt;/g, "<")
-				.replace(/&gt;/g, ">")
-				.replace(/&amp;/g, "&")
-				.replace(/\s+/g, " ");
-			const words = link.sentence.replace(/\s+/g, " ").trim();
-			expect(words, `${link.from} > ${link.to}`).not.toBe("");
-			expect(page).toContain(words);
-		}
 	});
 });
