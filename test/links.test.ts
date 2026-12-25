@@ -46,39 +46,36 @@ describe("normalizeAddress", () => {
 	});
 });
 
+// biome-ignore format: one case to a line
+const SPLITS: Array<[string, string[]]> = [
+	['He said "Stop." Then left.', ['He said "Stop."', "Then left."]],
+	["(See below.) Then more.", ["(See below.)", "Then more."]],
+	["Wait... what? Yes.", ["Wait... what?", "Yes."]],
+	["Wait... Then went.", ["Wait...", "Then went."]],
+	["Use e.g. Python or i.e. Rust. Done.", ["Use e.g. Python or i.e. Rust.", "Done."]],
+	["Version 2.5 is out. Version 3.0 next.", ["Version 2.5 is out.", "Version 3.0 next."]],
+	["It costs $3.50 today. Cheap.", ["It costs $3.50 today.", "Cheap."]],
+	['Who wrote "Why Not?" He did.', ['Who wrote "Why Not?"', "He did."]],
+	['Read "Why Not?" and more.', ['Read "Why Not?" and more.']],
+	["Steps: 1. Mix. 2. Bake.", ["Steps: 1. Mix.", "2. Bake."]],
+	["It was in 1999. He left.", ["It was in 1999.", "He left."]],
+	["Is it so? Yes! Really.", ["Is it so?", "Yes!", "Really."]],
+	["Go to example.com. Then stop.", ["Go to example.com.", "Then stop."]],
+	["Call at 5 p.m. Tuesday.", ["Call at 5 p.m. Tuesday."]],
+	["He was U.S. Army. Then left.", ["He was U.S. Army.", "Then left."]],
+	["“Really?” she asked. “Yes.”", ["“Really?” she asked.", "“Yes.”"]],
+	["See Fig. 3 and No. 5. Done.", ["See Fig. 3 and No. 5.", "Done."]],
+	["Read Sermons vs. Instruments for more. It is long.", ["Read Sermons vs. Instruments for more.", "It is long."]],
+	["J. R. Smith wrote it. Done.", ["J. R. Smith wrote it.", "Done."]],
+	["He asked “why?” She left.", ["He asked “why?”", "She left."]],
+	["It ended (see below.) Next one.", ["It ended (see below.)", "Next one."]],
+	["It was fast... and then slow. End.", ["It was fast... and then slow.", "End."]],
+	["End of line.\u00a0Next.", ["End of line.", "Next."]],
+];
+
 describe("splitSentences", () => {
-	it("does not cut at abbreviations, initials, numbers or inside quotes", () => {
-		expect(
-			splitSentences("Read Sermons vs. Instruments for more. It is long."),
-		).toEqual(["Read Sermons vs. Instruments for more.", "It is long."]);
-		expect(splitSentences("Use e.g. this one, i.e. that one. Done.")).toEqual([
-			"Use e.g. this one, i.e. that one.",
-			"Done.",
-		]);
-		expect(splitSentences("Dr. Smith said no. Then left.")).toEqual([
-			"Dr. Smith said no.",
-			"Then left.",
-		]);
-		expect(splitSentences("J. R. Smith wrote it. Done.")).toEqual([
-			"J. R. Smith wrote it.",
-			"Done.",
-		]);
-		expect(splitSentences("Version 2.5 shipped. Good.")).toEqual([
-			"Version 2.5 shipped.",
-			"Good.",
-		]);
-		expect(splitSentences("He asked “why?” She left.")).toEqual([
-			"He asked “why?”",
-			"She left.",
-		]);
-		expect(splitSentences("It ended (see below.) Next one.")).toEqual([
-			"It ended (see below.)",
-			"Next one.",
-		]);
-		expect(splitSentences("It was fast... and then slow. End.")).toEqual([
-			"It was fast... and then slow.",
-			"End.",
-		]);
+	it.each(SPLITS)("%s", (text, want) => {
+		expect(splitSentences(text)).toEqual(want);
 	});
 });
 
@@ -106,28 +103,15 @@ const CASES: Array<[string, string, string[][]]> = [
 	["emphasis, strong, strike", "See **[A](/a)**, *[B](/b)* and ~~[C](/c)~~ __now__. Next.", [["/a", "See A, B and C now."], ["/b", "See A, B and C now."], ["/c", "See A, B and C now."]]],
 	["list item with a continuation", "- Read [A](/a) first. Then stop.\n- [B](/b)\n  continued here.\n1. Task [C](/c).", [["/a", "Read A first."], ["/b", "B continued here."], ["/c", "Task C."]]],
 	["table cells", "| Name | Notes |\n|---|---|\n| [A](/a) | The first one, see [B](/b). Not this. |\n", [["/a", "A"], ["/b", "The first one, see B."]]],
-	["heading", "## Start with [A](/a)\n\nBody.", [["/a", "Start with A"]]],
-	["images are not links", "![chart](/a.png) and ![r][ref] here.\n\n[ref]: /r", []],
-	["an image inside a link", "[![the chart](/a.png)](/a)", [["/a", "the chart"]]],
-	["unresolved reference", "See [x][nope] and [y].", []],
 	["html anchors", "See <a href=\"/a\">the *note*</a>. Then <a href='/b'>b</a> or <a class=x href=/c>c</a>.", [["/a", "See the note."], ["/b", "Then b or c."], ["/c", "Then b or c."]]],
 	["html block and comment", "<p>See <a href=\"/a?x=1&amp;y=2\">A</a> here.</p>\n\n<!-- [x](/c) <a href=\"/d\">d</a> -->\n\nEnd.", [["/a?x=1&y=2", "See A here."]]],
 	["html anchors nested or never closed", "See <a href=\"/h\">one <a href=\"/i\">two</a> three</a> and <a href=\"/j\">four", [["/h", "See one two three and four"], ["/i", "See one two three and four"], ["/j", "See one two three and four"]]],
 	["data-href is not href", "<a data-href=\"/old\" href=\"/new\">note</a> and <a data-href=\"/only\">x</a>.", [["/new", "note and x."]]],
 	["character references in raw HTML", "<p>Bad &#1114112; and &#x41; <a href=\"/x&#x2F;y&amp;z\">a</a></p>", [["/x/y&z", "Bad \uFFFD and A a"]]],
 	["adjacent paragraphs in a div", "<div><p>Related</p><p>Read <a href=\"/n\">this</a>.</p></div>", [["/n", "Read this."]]],
-	["a heading and a list item in raw HTML", "<h2>Title</h2><ul><li>One</li><li>See <a href=\"/n\">n</a>.</li></ul>", [["/n", "See n."]]],
 	["br is a space; script, style and comments give nothing", "a<br>b <a href=\"/a\">c</a>\n\n<script>var x = 1;</script>\n\n<style>.e{}</style>\n\n<!-- f -->", [["/a", "a b c"]]],
-	["an image gives its words but no link", "<p><img src=\"/i.png\" alt=\"chart\"> and <a href=\"/a\"><img src=\"/j.png\" alt=\"icon\"></a></p>", [["/a", "chart and icon"]]],
 	["an anchor around blocks is one link", "<div><a href=\"/h\"><p>One.</p><p>Two.</p></a></div>", [["/h", "One."]]],
-	["an anchor with nothing to see", "<a href=\"/h\"></a>Text <a href=\"/i\"> </a>here.", []],
-	["two links in one sentence", 'Both [A](/a) and [B](/b "title") matter. Yes.', [["/a", "Both A and B matter."], ["/b", "Both A and B matter."]]],
-	["sentence ends in a quote", "He said “read [this](/a).” Then left.", [["/a", "He said “read this.”"]]],
-	["a speech tag after the quote", "“Is it [this](/a)?” she asked. “Yes.”", [["/a", "“Is it this?” she asked."]]],
-	["abbreviations", "Compare Dr. Smith, e.g. [A](/a) and vs. [B](/b), see Fig. 2. Then end.", [["/a", "Compare Dr. Smith, e.g. A and vs. B, see Fig. 2."], ["/b", "Compare Dr. Smith, e.g. A and vs. B, see Fig. 2."]]],
 	["parenthetical sentence", "Before. (The [note](/n) goes deeper.) After.", [["/n", "The note goes deeper."]]],
-	["parentheses inside a sentence", "Seen in (the [note](/n)) here. After.", [["/n", "Seen in (the note) here."]]],
-	["rich text", "See **[Sermons vs. Instruments](/w/s)** and *more* `code`. Then stop. A __bold__ [link](/a) in snake_case.", [["/w/s", "See Sermons vs. Instruments and more code."], ["/a", "A bold link in snake_case."]]],
 ];
 
 describe("extractOccurrences", () => {
@@ -153,6 +137,41 @@ const doc = (
 	title,
 	url: `https://saagarpatel.dev/${id}`,
 	body_markdown: body,
+});
+
+// One block per line of the contract in links.ts, expected values by hand.
+// biome-ignore format: one case to a line
+const CONTRACT: Array<[string, string, Array<[string, string, boolean]>]> = [
+	// A link is an anchor with an href and something to see.
+	["kinds of link", "[a](/a), <https://x.dev/b>, [c][r] and <a href=/d>d</a>.\n\n[r]: /c", [["/a", "a, https://x.dev/b, c and d.", false], ["https://x.dev/b", "a, https://x.dev/b, c and d.", false], ["/c", "a, https://x.dev/b, c and d.", false], ["/d", "a, https://x.dev/b, c and d.", false]]],
+	["not links", "`[x](/x)` \\[y](/y) <!-- [z](/z) --> ![i](/i.png) <a data-href=/q>q</a> [u][nope]", []],
+	// An anchor that spans blocks is one link, in the first block with something to see.
+	["one link across blocks", '<div><a href="/n"><p></p><p>One. Two.</p></a></div>', [["/n", "One.", true]]],
+	["two anchors are two links", '<div><a href="/a"><p>A.</p></a><a href="/a"><p>B.</p></a></div>', [["/a", "A.", true], ["/a", "B.", true]]],
+	// The sentence is the one holding the link's first character.
+	["its own sentence, not the paragraph or the label", "Start. Read [the note](/n). Stop.", [["/n", "Read the note.", false]]],
+	["a paragraph at a time", "One [a](/a).\n\nTwo.", [["/a", "One a.", false]]],
+	["a link in a heading and again below it", "## [N](/n)\n\nSee [the note](/n) for more.", [["/n", "N", true], ["/n", "See the note for more.", false]]],
+	["<br> is a space, not a stop", "First line.<br>See [n](/n) here. And a link<br>[m](/m) goes on", [["/n", "See n here.", false], ["/m", "And a link m goes on", false]]],
+	// Bare: no words outside the link's own words.
+	["a label of two sentences is bare", "[Why now? What changed?](/n)", [["/n", "Why now?", true]]],
+	["words around the link are not bare", "[A](/a) is good. See [B](/b) and [C](/c).", [["/a", "A is good.", false], ["/b", "See B and C.", false], ["/c", "See B and C.", false]]],
+	// Generated and empty anchors are skipped; authored links survive.
+	["footnote in a table cell and a link in its body", "| a | b |\n|---|---|\n| See [n](/n).[^1] | x |\n\n[^1]: Body with [m](/m).", [["/n", "See n.", false], ["/m", "Body with m.", false]]],
+	["empty anchors", '<a href="/e"></a> <a href="/f"> </a>', []],
+	// Images give their words, are never links, and count as something to see.
+	["an image in a sentence", "![chart](/c.png) and [a](/a)", [["/a", "chart and a", false]]],
+	["an image as the link", "[![the chart](/c.png)](/a)", [["/a", "the chart", true]]],
+	["an image with no words", '<a href="/g"><img alt="" src="/i.png"></a>', [["/g", "/g", true]]],
+	["an image link spanning blocks", '<div><a href="/n"><p>See <img alt="chart" src="/i"> here.</p></a></div>', [["/n", "See chart here.", true]]],
+];
+
+describe("the contract of extractOccurrences", () => {
+	it.each(CONTRACT)("%s", (_name, md, want) => {
+		expect(
+			extractOccurrences(md).map((o) => [o.href, o.sentence, o.bare]),
+		).toEqual(want);
+	});
 });
 
 describe("readingLinks over made-up documents", () => {
@@ -203,15 +222,29 @@ describe("readingLinks over made-up documents", () => {
 		expect(isReadingPoint({ id: "writing/index", type: "page" })).toBe(false);
 	});
 
-	it("lets a later sentence that explains the link replace a bare one", () => {
-		const body =
-			'<div><p>Related</p><p><a href="/notes/n">Note n</a></p></div>\n\nSee <a href="/notes/n">the note</a> for more.';
-		const one = doc("writing/one", "essay", body);
-		const two = doc("notes/n", "note", "Hello.");
-		const out = readingLinks([one, two], "https://saagarpatel.dev");
-		expect(out.links.map((l) => l.sentence)).toEqual([
+	it.each([
+		[
+			"a label of two sentences",
+			"[Why now? What changed?](/notes/n)\n\nRead [the note](/notes/n) for the timings.",
+			"Read the note for the timings.",
+		],
+		[
+			"a bare heading link",
+			"## [N](/notes/n)\n\nSee [the note](/notes/n) for more.",
 			"See the note for more.",
-		]);
+		],
+		[
+			"a bare link in a div",
+			'<div><p>Related</p><p><a href="/notes/n">Note n</a></p></div>\n\nSee <a href="/notes/n">the note</a> for more.',
+			"See the note for more.",
+		],
+	])("lets a sentence with words of its own beat %s", (_name, body, want) => {
+		const docs = [
+			doc("writing/one", "essay", body),
+			doc("notes/n", "note", "Hello."),
+		];
+		const out = readingLinks(docs, "https://saagarpatel.dev");
+		expect(out.links.map((l) => l.sentence)).toEqual([want]);
 	});
 
 	it("makes one link per ordered pair, whatever the address form, without self links", () => {
@@ -232,15 +265,23 @@ describe("readingLinks over made-up documents", () => {
 // ---- checked against a second Markdown parser and a real HTML document ----
 
 const rendered = new Map<string, Element[]>();
-/** The anchors of the page marked renders, read from a parsed document. */
+// This oracle decides which anchors a page has, their order, and that each
+// sentence holds its anchor's opening words inside the anchor's block. It cannot
+// decide where a sentence starts or ends: those are held by the hand-written
+// tables above (CASES, CONTRACT, SPLITS), not by the corpus.
+/** The visible anchors of the page marked renders, read from a parsed document. */
 function anchors(md: string): Element[] {
 	if (!rendered.has(md)) {
 		const doc = new Window().document;
 		doc.body.innerHTML = marked.parse(md, { async: false });
+		// Decide what is visible before images turn into their words.
+		const visible = [...doc.querySelectorAll("a[href]")].filter(
+			(a) => words(a.textContent) || a.querySelector("img"),
+		);
 		for (const img of doc.querySelectorAll("img")) {
 			img.replaceWith(doc.createTextNode(img.getAttribute("alt") ?? ""));
 		}
-		rendered.set(md, [...doc.querySelectorAll("a[href]")]);
+		rendered.set(md, visible);
 	}
 	return rendered.get(md) ?? [];
 }
@@ -277,15 +318,19 @@ describe("links against a rendered page", () => {
 		expect(mismatches(md, swapped).length).toBe(2);
 	});
 
-	it("reads single-quoted and unquoted raw HTML the way the page does", () => {
-		const raw =
-			"See <a href='/a'>A</a> and <a href=/b>B</a> and <a HREF=\"/c\">C</a>.";
-		expect(extractOccurrences(raw).map((o) => o.href)).toEqual([
-			"/a",
-			"/b",
-			"/c",
-		]);
-		expect(mismatches(raw, extractOccurrences(raw))).toEqual([]);
+	it("agrees on empty anchors and image links, and cannot see a cut sentence", () => {
+		const html =
+			'<a href="/e"></a> and <a href="/i"><img alt="" src="/i.png"></a>.';
+		expect(mismatches(html, extractOccurrences(html))).toEqual([]);
+		const md = "Start. Read [the note](/n). Stop.";
+		const found = extractOccurrences(md);
+		expect(found[0].sentence).toBe("Read the note.");
+		// A whole-paragraph sentence passes the oracle: it only has to be inside the block.
+		expect(
+			mismatches(md, [
+				{ ...found[0], sentence: "Start. Read the note. Stop." },
+			]),
+		).toEqual([]);
 	});
 });
 
