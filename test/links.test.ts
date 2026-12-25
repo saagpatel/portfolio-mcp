@@ -119,6 +119,8 @@ const CASES: Array<[string, string, string[][]]> = [
 	["a heading and a list item in raw HTML", "<h2>Title</h2><ul><li>One</li><li>See <a href=\"/n\">n</a>.</li></ul>", [["/n", "See n."]]],
 	["br is a space; script, style and comments give nothing", "a<br>b <a href=\"/a\">c</a>\n\n<script>var x = 1;</script>\n\n<style>.e{}</style>\n\n<!-- f -->", [["/a", "a b c"]]],
 	["an image gives its words but no link", "<p><img src=\"/i.png\" alt=\"chart\"> and <a href=\"/a\"><img src=\"/j.png\" alt=\"icon\"></a></p>", [["/a", "chart and icon"]]],
+	["an anchor around blocks is one link", "<div><a href=\"/h\"><p>One.</p><p>Two.</p></a></div>", [["/h", "One."]]],
+	["an anchor with nothing to see", "<a href=\"/h\"></a>Text <a href=\"/i\"> </a>here.", []],
 	["two links in one sentence", 'Both [A](/a) and [B](/b "title") matter. Yes.', [["/a", "Both A and B matter."], ["/b", "Both A and B matter."]]],
 	["sentence ends in a quote", "He said “read [this](/a).” Then left.", [["/a", "He said “read this.”"]]],
 	["a speech tag after the quote", "“Is it [this](/a)?” she asked. “Yes.”", [["/a", "“Is it this?” she asked."]]],

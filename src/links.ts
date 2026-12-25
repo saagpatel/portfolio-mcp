@@ -7,7 +7,8 @@
 // link to nearly everything and would turn the picture to mush.
 
 import type { Nodes as HastNodes } from "hast";
-import { raw } from "hast-util-raw";
+import { fromHtml } from "hast-util-from-html";
+import { toHtml } from "hast-util-to-html";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { toHast } from "mdast-util-to-hast";
@@ -135,37 +136,50 @@ const BLOCKS = new Set(
 	),
 );
 
-/** The blocks of a document, read from the HTML tree a site would build:
- * Markdown to HTML, with raw HTML parsed the way a browser parses it. */
+/** The blocks of a document, read from the HTML tree a browser builds from the
+ * page a site would make of the Markdown. */
 function blocksOf(markdown: string): Block[] {
 	const mdast = fromMarkdown(markdown, {
 		extensions: [gfm()],
 		mdastExtensions: [gfmFromMarkdown()],
 	});
-	const tree = raw(toHast(mdast, { allowDangerousHtml: true }));
+	// The page a site would serve, read back the way a browser reads it.
+	const page = toHtml(toHast(mdast, { allowDangerousHtml: true }), {
+		allowDangerousHtml: true,
+	});
+	const tree = fromHtml(page, { fragment: true });
 	const out: Block[] = [];
 	let cur: Block = { text: "", spans: [] };
+	// The anchors still open, each with the block it is in and where it began
+	// there. An anchor can span blocks; it is one link, set in the first block
+	// that has anything of it to see.
 	const open: Array<{
 		block: Block;
 		start: number;
 		href: string;
-		done: boolean;
+		seen: boolean;
+		image: boolean;
 	}> = [];
-	const close = (a: (typeof open)[number]): void => {
-		a.block.spans.push({
-			start: a.start,
-			end: a.block.text.length,
-			href: a.href,
-		});
-		a.done = true;
+	const hasImage = (n: HastNodes): boolean =>
+		n.type === "element" && (n.tagName === "img" || n.children.some(hasImage));
+	const flush = (a: (typeof open)[number]): void => {
+		const { block, start, href } = a;
+		if (!a.seen && (block.text.slice(start).trim() || a.image)) {
+			block.spans.push({ start, end: block.text.length, href });
+			a.seen = true;
+		}
 	};
 	const boundary = (): void => {
-		for (const a of open) if (a.block === cur && !a.done) close(a);
+		for (const a of open) if (a.block === cur) flush(a);
 		if (cur.text.trim() || cur.spans.length) {
 			cur.spans.sort((x, y) => x.start - y.start);
 			out.push(cur);
 		}
 		cur = { text: "", spans: [] };
+		for (const a of open) {
+			a.block = cur;
+			a.start = 0;
+		}
 	};
 	const walk = (n: HastNodes): void => {
 		if (n.type === "text") cur.text += n.value.replace(/\s+/g, " ");
@@ -184,11 +198,20 @@ function blocksOf(markdown: string): Block[] {
 				const href = tag === "a" ? props.href : undefined;
 				const anchor =
 					typeof href === "string"
-						? { block: cur, start: cur.text.length, href, done: false }
+						? {
+								block: cur,
+								start: cur.text.length,
+								href,
+								seen: false,
+								image: hasImage(n),
+							}
 						: undefined;
 				if (anchor) open.push(anchor);
 				for (const c of n.children) walk(c);
-				if (anchor && !anchor.done) close(anchor);
+				if (anchor) {
+					flush(anchor);
+					open.splice(open.indexOf(anchor), 1);
+				}
 				if (block) boundary();
 			}
 		}
@@ -229,7 +252,8 @@ export function extractOccurrences(markdown: string): Occurrence[] {
 		for (const span of spans) {
 			const range = ranges.find(([, end]) => end > span.start) ?? ranges.at(-1);
 			const own = range ? text.slice(range[0], range[1]) : text;
-			const sentence = unwrapParens(own.replace(/\s+/g, " ").trim()) || span.href;
+			const sentence =
+				unwrapParens(own.replace(/\s+/g, " ").trim()) || span.href;
 			found.push({
 				href: span.href,
 				sentence,
