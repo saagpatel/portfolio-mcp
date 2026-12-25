@@ -45,9 +45,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          check-latest: true
           package-manager-cache: false
 
       # The tagged commit's generated corpus must equal a fresh rebuild from the
@@ -69,9 +70,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          check-latest: true
           package-manager-cache: false
 
       - name: Check MCP package
@@ -97,9 +99,10 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          check-latest: true
           package-manager-cache: false
 
       - name: Require the tag to match package.json
@@ -109,7 +112,8 @@ jobs:
         run: |
           version="$(node -p 'require("./package.json").version')"
           test "$TAG" = "v$version" || { echo "::error::tag $TAG does not match package version $version"; exit 1; }
-          node_version="$(cat .node-version)"
+          # .node-version names a release line. Publish gets the exact version used here.
+          node_version="$(node -p process.versions.node)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "node=$node_version" >> "$GITHUB_OUTPUT"
 
@@ -147,7 +151,7 @@ jobs:
       id-token: write  # npm trusted publishing and provenance
     steps:
       - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ needs.build.outputs.node }}
           registry-url: https://registry.npmjs.org
