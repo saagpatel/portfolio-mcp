@@ -65,7 +65,7 @@
 		"zod": "^4"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "2.6.11",
+		"@biomejs/biome": "2.6.12",
 		"@cloudflare/workers-types": "^5",
 		"@types/mdast": "4.0.4",
 		"@types/node": "24.19.2",
