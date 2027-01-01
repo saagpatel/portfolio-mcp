@@ -32,7 +32,7 @@ SSRF / exfil surface).
 
 | Tool | Purpose |
 |---|---|
-| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit` |
+| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit`. Regular singular and plural forms match each other |
 | `get_document` | Full Markdown of one document by `id` |
 | `list_corpus` | The table of contents; optional `type` filter |
 | `get_profile` | About, now, and uses. Missing standalone pages draw their text from the corresponding About sections |
@@ -107,7 +107,14 @@ Documents are also exposed as **Resources** (`portfolio://essays/{slug}`, `portf
 ## Retrieval
 
 BM25 over a baked index (no embeddings in v1 — the committed corpus is well under a thousand docs and the
-calling LLM supplies the semantics). Titles are boosted. Embeddings are a measured
+calling LLM supplies the semantics). Titles are boosted. Plurals are folded by a small
+rule in `src/bm25.ts` (no outside package): for words of four or more letters ending in
+s but not ss, it tries `ies` to `y`, then drops `s`, then drops `es` (only after s, x, z,
+ch, sh or o), and accepts only a
+form that occurs in the corpus. A plural the corpus never writes in the singular is also
+found from its singular, when that has four letters or more. Irregular plurals (analysis, analyses) do not match, and a short
+exception list (news, https and a few more) keeps unrelated words apart. Only words from
+the corpus are remembered, never words from a query. Pages with the words exactly as typed only break ties. Embeddings are a measured
 Phase 3 upgrade, added only if retrieval quality proves insufficient.
 
 ## Layout

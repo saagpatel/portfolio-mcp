@@ -20,7 +20,7 @@ import { APP_MIME_TYPE, type AppView, appHtml } from "./ui/html";
 const tools = createTools(corpus); // builds the BM25 index once per isolate
 const reading = createReading(corpus); // the link graph, built on first use
 
-export const SERVER_INFO = { name: "saagarpatel-portfolio", version: "0.2.0" };
+export const SERVER_INFO = { name: "saagarpatel-portfolio", version: "0.3.0" };
 
 const SECTIONS = [
 	"essay",
@@ -85,7 +85,8 @@ export function buildServer(): McpServer {
 		{
 			title: "Search the writing corpus",
 			description:
-				"Full-text (BM25) search across essays, book chapters, field notes, and pages. " +
+				"Full-text (BM25) search across essays, book chapters, field notes, and pages. Plural and singular " +
+				'forms match each other ("memory" finds "memories"), apart from irregular plurals and a few look-alike words. ' +
 				"Returns ranked matches with a snippet, id, and canonical URL. Pass an id to get_document to read the full text.",
 			inputSchema: {
 				query: z.string().min(1).describe("Search terms"),
