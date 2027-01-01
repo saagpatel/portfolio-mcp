@@ -81,22 +81,14 @@ describe("plural folding", () => {
 		expect(stem("memory")).toBe("memory");
 	});
 
-	it("never joins the words on the exception list to their shorter look-alike", () => {
-		// Without the list, the rule would fold each of these.
-		const plain = (w: string) => {
-			const bare = makeStemmer(new Set([...vocab, "statist", "scrap"]));
-			return NO_FOLD.has(w) ? bare(w) : w;
-		};
-		for (const w of NO_FOLD) expect(plain(w)).toBe(w);
-		expect(stem("news")).toBe("news");
-		expect(stem("https")).toBe("https");
-		expect(stem("bites")).toBe("bites");
-		const noList = makeStemmer(new Set(["new", "http", "bit"]));
-		expect(noList("slides")).toBe("slides"); // unrelated control: no form in vocabulary
-	});
-
-	it("keeps look-alikes apart even when the shorter word is in the corpus", () => {
+	it("keeps all thirteen look-alikes apart with both words in the corpus", () => {
+		// Written out here, not read from NO_FOLD: dropping a word there fails.
 		const pairs: ReadonlyArray<readonly [string, string]> = [
+			["news", "new"],
+			["https", "http"],
+			["bites", "bit"],
+			["scrapes", "scrap"],
+			["statistics", "statistic"],
 			["axes", "axe"],
 			["odds", "odd"],
 			["sometimes", "sometime"],
@@ -106,11 +98,29 @@ describe("plural folding", () => {
 			["lasts", "last"],
 			["grounds", "ground"],
 		];
+		expect([...NO_FOLD].sort()).toEqual(pairs.map(([many]) => many).sort());
 		const both = makeStemmer(new Set(pairs.flat()));
 		for (const [many, one] of pairs) {
 			expect(both(many)).toBe(many);
 			expect(both(one)).toBe(one);
 		}
+	});
+
+	it("drops es only after an ending that takes it, in both directions", () => {
+		const forward = makeStemmer(
+			new Set(["run", "can", "and", "box", "branch"]),
+		);
+		for (const w of ["runes", "canes", "andes"]) expect(forward(w)).toBe(w);
+		expect(forward("boxes")).toBe("box");
+		expect(forward("branches")).toBe("branch");
+		const back = makeStemmer(new Set(["nodes", "boxes", "branches"]));
+		expect(back("nod")).toBe("nod");
+		expect(back("branch")).toBe("branches");
+	});
+
+	it("does not reach a word ending in s from three letters", () => {
+		const back = makeStemmer(new Set(["does", "this", "lens"]));
+		for (const w of ["doe", "thi", "len"]) expect(back(w)).toBe(w);
 	});
 
 	it("finds a plural from its singular and the reverse, exact matches breaking ties", () => {
