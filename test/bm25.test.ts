@@ -95,6 +95,24 @@ describe("plural folding", () => {
 		expect(noList("slides")).toBe("slides"); // unrelated control: no form in vocabulary
 	});
 
+	it("keeps look-alikes apart even when the shorter word is in the corpus", () => {
+		const pairs: ReadonlyArray<readonly [string, string]> = [
+			["axes", "axe"],
+			["odds", "odd"],
+			["sometimes", "sometime"],
+			["seconds", "second"],
+			["bounds", "bound"],
+			["generals", "general"],
+			["lasts", "last"],
+			["grounds", "ground"],
+		];
+		const both = makeStemmer(new Set(pairs.flat()));
+		for (const [many, one] of pairs) {
+			expect(both(many)).toBe(many);
+			expect(both(one)).toBe(one);
+		}
+	});
+
 	it("finds a plural from its singular and the reverse, exact matches breaking ties", () => {
 		const idx = new Bm25([
 			{ id: "a", title: "One", text: "memory of a harbour" },
