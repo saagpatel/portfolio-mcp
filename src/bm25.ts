@@ -35,33 +35,56 @@ export const NO_FOLD: ReadonlySet<string> = new Set([
 	"grounds",
 ]);
 
+/** The shorter forms a plural might have come from, in the order tried. */
+const shorterForms = (word: string): string[] => {
+	if (
+		word.length < 4 ||
+		!word.endsWith("s") ||
+		word.endsWith("ss") ||
+		NO_FOLD.has(word)
+	)
+		return [];
+	return [
+		word.endsWith("ies") ? `${word.slice(0, -3)}y` : "",
+		word.slice(0, -1),
+		word.endsWith("es") ? word.slice(0, -2) : "",
+	].filter((c) => c.length >= 3);
+};
+
+export interface Stemmer {
+	(word: string): string;
+	/** How many words it holds; fixed once built. */
+	remembered(): number;
+}
+
 /**
  * Plural folding for words of four or more letters that end in s but not ss:
  * try ies to y, then drop s, then drop es, and accept only a form that occurs
- * in the corpus vocabulary. Anything else stays as written.
+ * in the corpus vocabulary. A plural the corpus never writes in the singular is
+ * reached the other way round: its singular folds to it. Anything else stays as
+ * written.
+ *
+ * Everything remembered comes from the vocabulary and is built here. A word
+ * from a query is never stored, so what visitors type cannot pile up.
  */
-export const makeStemmer = (vocab: ReadonlySet<string>) => {
-	const cache = new Map<string, string>();
-	return (word: string): string => {
-		const hit = cache.get(word);
-		if (hit !== undefined) return hit;
-		let out = word;
-		if (
-			word.length >= 4 &&
-			word.endsWith("s") &&
-			!word.endsWith("ss") &&
-			!NO_FOLD.has(word)
-		) {
-			const candidates = [
-				word.endsWith("ies") ? `${word.slice(0, -3)}y` : "",
-				word.slice(0, -1),
-				word.endsWith("es") ? word.slice(0, -2) : "",
-			];
-			out = candidates.find((c) => c.length >= 3 && vocab.has(c)) ?? word;
+export const makeStemmer = (vocab: ReadonlySet<string>): Stemmer => {
+	const fold = (word: string): string =>
+		shorterForms(word).find((c) => vocab.has(c)) ?? word;
+	const known = new Map<string, string>();
+	for (const word of vocab) known.set(word, fold(word));
+	for (const word of vocab) {
+		if (known.get(word) !== word) continue;
+		for (const one of shorterForms(word)) {
+			// Dropping es gives an English singular only after these endings;
+			// without the check "nod" would find "nodes".
+			const bareEs = one === word.slice(0, -2) && !word.endsWith("ies");
+			if (bareEs && !/(?:[sxzo]|ch|sh)$/.test(one)) continue;
+			if (!known.has(one)) known.set(one, word);
 		}
-		cache.set(word, out);
-		return out;
-	};
+	}
+	return Object.assign((word: string) => known.get(word) ?? fold(word), {
+		remembered: () => known.size,
+	});
 };
 
 export interface SearchDoc {
@@ -82,7 +105,7 @@ export class Bm25 {
 	private avgdl = 0;
 	private readonly N: number;
 	/** Folds a word to the form the index holds. */
-	readonly stem: (word: string) => string;
+	readonly stem: Stemmer;
 
 	constructor(docs: SearchDoc[]) {
 		const vocab = new Set<string>();

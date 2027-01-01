@@ -32,7 +32,7 @@ SSRF / exfil surface).
 
 | Tool | Purpose |
 |---|---|
-| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit`. Singular and plural forms match each other. Gives `as_of` |
+| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit`. Regular singular and plural forms match each other. Gives `as_of` |
 | `get_document` | Full Markdown of one document by `id` |
 | `list_corpus` | The table of contents; optional `type` filter |
 | `get_profile` | About, now, and uses. Missing standalone pages draw their text from the corresponding About sections |
@@ -107,15 +107,19 @@ Documents are also exposed as **Resources** (`portfolio://essays/{slug}`, `portf
 ## How old the facts are
 
 Project status, lifecycle and repo-profile freshness are words recorded on the day the
-site's list was baked. Every answer says which day (`as_of`) and, for project and repo
-facts, how many days ago that was (`age_days`, counted at the moment of the call).
+site's list was baked. The project and repo tools say which day (`as_of`) and how many
+days ago that was (`age_days`, whole UTC days, counted at the moment of the call).
+`search`, `list_corpus`, `get_profile` and `get_operant_results` give `as_of`. A list
+dated more than a day in the future counts as undated.
 Once a list is more than 31 days old, a word that claimed current activity ("active",
 "recent", "fresh") reads "unconfirmed", with the recorded word and date beside it in
-`recorded`; "stale", "dormant" and "archived" stay as they are. Filters match the
-recorded word. A filter with no match returns the words that do match, with counts,
-and the size of the wider archive that is counted but not listed. The only word not
-re-read is the one inside a stored repo profile, which `get_repo_profile` returns as
-baked.
+`recorded` (`freshness_recorded` in the repo-profile list); "stale", "dormant" and
+"archived" stay as they are. Filters match the recorded word, and "unconfirmed"
+matches the words that read that way. A `status` or `lifecycle` filter with no match
+returns the words that do match, with counts. This rule covers status, lifecycle and
+freshness. A repo's attention state, the archive's maintained count and the words
+inside a stored repo profile (which `get_repo_profile` returns as baked) are given as
+recorded.
 
 ## Retrieval
 
@@ -123,8 +127,10 @@ BM25 over a baked index (no embeddings in v1 — the committed corpus is well un
 calling LLM supplies the semantics). Titles are boosted. Plurals are folded by a small
 rule in `src/bm25.ts` (no outside package): for words of four or more letters ending in
 s but not ss, it tries `ies` to `y`, then drops `s`, then drops `es`, and accepts only a
-form that occurs in the corpus; a short exception list (news, https and a few more)
-keeps unrelated words apart. Pages with the words exactly as typed only break ties. Embeddings are a measured
+form that occurs in the corpus. A plural the corpus never writes in the singular is also
+found from its singular. Irregular plurals (analysis, analyses) do not match, and a short
+exception list (news, https and a few more) keeps unrelated words apart. Only words from
+the corpus are remembered, never words from a query. Pages with the words exactly as typed only break ties. Embeddings are a measured
 Phase 3 upgrade, added only if retrieval quality proves insufficient.
 
 ## Layout
@@ -268,8 +274,10 @@ moved to a verified replacement endpoint.
 ## Publish (Layer 2)
 
 Push a tag `v<version>` that matches `package.json`, on a commit of `main` whose CI has passed.
-`.github/workflows/publish-npm.yml` runs the tests, builds the package and publishes that
-build as `saagar-portfolio-mcp`, with npm provenance.
+`.github/workflows/publish-npm.yml` runs the tests, builds the package and stages that
+build as `saagar-portfolio-mcp`, with npm provenance. It goes public only after a
+maintainer approves the staged version with their second factor, on npmjs.com or with
+`npm stage approve`.
 
 Once published, anyone can run it locally with `npx saagar-portfolio-mcp` (no install).
 

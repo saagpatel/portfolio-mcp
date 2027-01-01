@@ -127,6 +127,29 @@ describe("plural folding", () => {
 		);
 	});
 
+	it("finds a plural the corpus never writes in the singular", () => {
+		const only = makeStemmer(new Set(["fingerprints", "queries", "nodes"]));
+		expect(only("fingerprint")).toBe("fingerprints");
+		expect(only("query")).toBe("queries");
+		expect(only("node")).toBe("nodes");
+		expect(only("nod")).toBe("nod");
+		expect(only("new")).toBe("new");
+		const idx = new Bm25([{ id: "a", title: "One", text: "fingerprints" }]);
+		expect(idx.search("fingerprint").map((h) => h.id)).toEqual(["a"]);
+	});
+
+	it("remembers nothing a query brings, however many new words arrive", () => {
+		const idx = new Bm25([
+			{ id: "a", title: "One", text: "memories and fingerprints" },
+		]);
+		const before = idx.stem.remembered();
+		for (let i = 0; i < 1000; i++) {
+			idx.search(`unseen${i}s another${i}`);
+			snippet(`body${i}s`, `typed${i}s`, 20, idx.stem);
+		}
+		expect(idx.stem.remembered()).toBe(before);
+	});
+
 	it("centers the snippet on the word that matched, not the word typed", () => {
 		const stem = makeStemmer(new Set(["memory", "memories"]));
 		const body = `${"filler ".repeat(60)}the memories live here ${"tail ".repeat(60)}`;
