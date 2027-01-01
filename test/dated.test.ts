@@ -60,7 +60,12 @@ describe("shownWord", () => {
 	it("does not trust a missing or unreadable date", () => {
 		expect(shownWord("active", null, at(0))).toBe("unconfirmed");
 		expect(ageDays(null, at(0))).toBeNull();
-		expect(ageDays("2026-08-22", new Date("2026-08-01"))).toBe(0);
+		// a day ahead is a time-zone edge; further ahead is wrong data
+		expect(ageDays("2026-08-22", new Date("2026-08-21T12:00:00Z"))).toBe(0);
+		expect(ageDays("2026-08-22", new Date("2026-08-01"))).toBeNull();
+		expect(shownWord("active", "2026-08-22", new Date("2026-08-01"))).toBe(
+			"unconfirmed",
+		);
 	});
 });
 
@@ -197,6 +202,46 @@ describe("dated project facts on the baked corpus", () => {
 		).toContain("wider archive");
 		// a filter that matches has no such block
 		expect(t.listProjects({ status: "stale" }).no_match).toBeUndefined();
+	});
+
+	it("matches unconfirmed as a filter once the words read that way", () => {
+		const t = createTools(corpus, () => at(60));
+		const shown = t
+			.listProjects()
+			.projects.filter((p) => p.status === "unconfirmed").length;
+		expect(shown).toBeGreaterThan(0);
+		expect(t.listProjects({ status: "unconfirmed" }).count).toBe(shown);
+		expect(t.projectGallery({ status: "unconfirmed" }).count).toBe(shown);
+		expect(
+			t.projectGallery({ lifecycle: "unconfirmed" }).count,
+		).toBeGreaterThan(0);
+	});
+
+	it("does not call a word absent when only the pair of filters is", () => {
+		const base = { stack: [], last_active: asOf, tests: true, ci: true };
+		const t = createTools(
+			{
+				...corpus,
+				projects: {
+					...corpus.projects,
+					curated: {
+						one: { ...base, status: "stale", lifecycle: "dormant" },
+						two: { ...base, status: "recent", lifecycle: "manual-only" },
+					},
+				},
+			},
+			() => at(60),
+		);
+		const none = t.projectGallery({
+			status: "stale",
+			lifecycle: "manual-only",
+		}).no_match;
+		expect(none?.note).not.toContain("None of the");
+		expect(none?.note).toContain("No listed project has both");
+		// a lifecycle word asked as a status is said to be one
+		expect(t.listProjects({ status: "dormant" }).no_match?.note).toContain(
+			"It is a lifecycle word here: 1 listed projects",
+		);
 	});
 
 	it("reads the clock on every call, not once at start", () => {

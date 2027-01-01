@@ -82,10 +82,10 @@ export function lifecycleClass(lifecycle: string | null): string {
 const lifecycleLabel = (lifecycle: string | null): string =>
 	lifecycle ?? "no lifecycle";
 
-/** "recorded active, Aug 22, 2026", for a word that reads unconfirmed. */
+/** "recorded status stale, lifecycle active, Aug 22, 2026", beside a replaced word. */
 const recordedNote = (r: RecordedWords | undefined): string =>
 	r
-		? `recorded ${[...new Set([r.status, r.lifecycle].filter(Boolean))].join(" / ")}, ${formatDate(r.as_of)}`
+		? `recorded ${[r.status && `status ${r.status}`, r.lifecycle && `lifecycle ${r.lifecycle}`].filter(Boolean).join(", ")}, ${formatDate(r.as_of)}`
 		: "";
 
 const plural = (n: number, word: string): string =>
@@ -133,9 +133,9 @@ const dataDate = (view: {
 	age_days: number | null;
 	note: string | null;
 }): string =>
-	view.as_of
-		? ` Data as of ${esc(formatDate(view.as_of))}${view.age_days === null ? "" : ` (${esc(plural(view.age_days, "day"))} old)`}.${view.note ? ` ${esc(view.note)}` : ""}`
-		: "";
+	(view.as_of
+		? ` Data as of ${esc(formatDate(view.as_of))}${view.age_days === null ? "" : ` (${esc(plural(view.age_days, "day"))} old)`}.`
+		: "") + (view.note ? ` ${esc(view.note)}` : "");
 
 export function galleryHeader(view: ProjectGalleryView): string {
 	const a = view.archive;

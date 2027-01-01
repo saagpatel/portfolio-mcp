@@ -40,7 +40,8 @@ const INSTRUCTIONS =
 	"as interactive views in hosts that support MCP Apps and as JSON elsewhere. " +
 	"find_reading_path joins two pieces by the links Saagar wrote, with the sentence " +
 	"behind each step, and show_reading_map gives every essay, note and numbered chapter with its links. " +
-	"Every answer carries the date of the data behind it (as_of, and age_days for project and repo facts). " +
+	"Project and repo answers carry the date of the data behind them (as_of and age_days); " +
+	"search, list_corpus, get_profile and get_operant_results carry as_of. " +
 	'Once project or repo facts are over 31 days old, a status or freshness that claimed current activity reads "unconfirmed", ' +
 	"with the recorded word and date beside it: treat those as unknown, not as current.";
 

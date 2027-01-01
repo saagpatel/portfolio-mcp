@@ -4,7 +4,7 @@
 
 What changed for people who run the package, since 0.2.0
 
-- Added: every answer says how old its data is. `list_projects`, `show_project_gallery`,
+- Added: answers say how old their data is. `list_projects`, `show_project_gallery`,
   `show_project_timeline`, `list_repo_profiles` and `get_repo_profile` give `as_of` (the
   date the list was baked) and `age_days` (whole days from then to the moment of the
   call). `search`, `list_corpus`, `get_profile` and `get_operant_results` give `as_of`.
@@ -15,13 +15,14 @@ What changed for people who run the package, since 0.2.0
   repo profile in the index). Words that claim nothing current ("stale", "dormant",
   "archived") are unchanged. The lifecycle counts for the whole archive follow the same
   rule, with `unconfirmed_words` naming the recorded words they hide. `status` and
-  `lifecycle` filters still match the recorded word. The gallery and timeline views show
+  `lifecycle` filters still match the recorded word, and also match "unconfirmed".
+  Attention states and the maintained count are given as recorded. The gallery and timeline views show
   the date, the age and the recorded word, and a card says "Last active" with its
   date instead of "Active".
 - `get_repo_profile` returns the stored profile exactly as baked (it carries a checksum)
   with `as_of`, `age_days` and `freshness_now` beside it. The freshness word inside the
   stored record is the dated word it always was.
-- Changed: a `status` filter with no match, such as "archived", now returns the words
+- Changed: a `status` or `lifecycle` filter with no match, such as "archived", now returns the words
   that do match with their counts (`no_match`), and says how many projects in the wider
   archive have that lifecycle but are counted, not listed.
 - Changed: `search` folds plurals. "memories" finds what "memory" finds, and the

@@ -223,7 +223,7 @@ describe("dated views", () => {
 		expect(header).toContain("90 days old");
 		const html = galleryCards(gallery.cards, { canAsk: false });
 		expect(html).toContain("unconfirmed");
-		expect(html).toMatch(/recorded [a-z/ -]+, /);
+		expect(html).toMatch(/recorded (status|lifecycle) [a-z-]+/);
 		expect(html).not.toMatch(/audit: active/);
 		expect(html).not.toMatch(/audit: recent/);
 		// The date on a card is history, not a claim that the project is active now.

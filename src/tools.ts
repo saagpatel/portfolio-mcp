@@ -88,10 +88,15 @@ export function dateOf(value: unknown): string | null {
 	return m && !Number.isNaN(Date.parse(m[0])) ? m[0] : null;
 }
 
-/** Whole days from a YYYY-MM-DD date to now, never negative; null without a date. */
+/**
+ * Whole UTC days from a YYYY-MM-DD date to now; null without a date. A date up to
+ * a day ahead is a time-zone edge and counts as today; one further ahead is wrong
+ * data, and counts as no date.
+ */
 export function ageDays(asOf: string | null, now: Date): number | null {
 	if (!asOf) return null;
-	return Math.max(0, Math.floor((now.getTime() - Date.parse(asOf)) / DAY_MS));
+	const days = Math.floor((now.getTime() - Date.parse(asOf)) / DAY_MS);
+	return days < -1 ? null : Math.max(0, days);
 }
 
 /**
@@ -110,13 +115,29 @@ export function shownWord(
 	return age !== null && age <= STALE_AFTER_DAYS ? recorded : "unconfirmed";
 }
 
-function staleNote(asOf: string | null, age: number | null): string | null {
-	if (age === null || age <= STALE_AFTER_DAYS) {
-		return age === null
-			? "This list carries no date, so words that claim current activity read unconfirmed."
-			: null;
+function staleNote(
+	asOf: string | null,
+	age: number | null,
+	keptIn = "recorded",
+): string | null {
+	if (age === null) {
+		return "This list carries no usable date, so words that claim current activity read unconfirmed.";
 	}
-	return `This list was recorded on ${asOf} and is ${age} days old. Words that claim current activity read "unconfirmed"; the recorded word and date are kept in "recorded". Filters match the recorded word.`;
+	if (age <= STALE_AFTER_DAYS) return null;
+	return `This list was recorded on ${asOf} and is ${age} days old. Words that claim current activity read "unconfirmed"; the recorded word is kept in "${keptIn}".`;
+}
+
+/** A filter matches the word as recorded or as shown today; the lifecycle
+ * "none" matches a record that has no lifecycle. */
+function hasWord(
+	kind: "status" | "lifecycle",
+	recorded: string | null,
+	asked: string,
+	asOf: string | null,
+	now: Date,
+): boolean {
+	if (kind === "lifecycle" && asked === "none") return recorded === null;
+	return recorded === asked || shownWord(recorded, asOf, now) === asked;
 }
 
 export interface SearchResult {
@@ -296,28 +317,55 @@ export function createTools(
 		return { lifecycle: [...counts.entries()], unconfirmed };
 	}
 
-	/** The answer to a filter that matched nothing: the words that do match. */
-	function noMatch(asked: string): NoMatch {
-		const tally = (pick: (p: ProjectRecord) => string | null): CountPair[] => {
+	/** The answer to filters that matched nothing: the words that do match. */
+	function noMatch(
+		filters: { status: string | null; lifecycle: string | null },
+		asOf: string | null,
+		now: Date,
+	): NoMatch {
+		const all = Object.values(corpus.projects.curated);
+		const tally = (kind: "status" | "lifecycle"): CountPair[] => {
 			const m = new Map<string, number>();
-			for (const v of Object.values(corpus.projects.curated)) {
-				const w = pick({ slug: "", ...v });
+			for (const p of all) {
+				const w = p[kind];
 				if (w) m.set(w, (m.get(w) ?? 0) + 1);
 			}
 			return [...m.entries()].sort(
 				(a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1),
 			);
 		};
+		const count = (kind: "status" | "lifecycle", asked: string) =>
+			all.filter((p) => hasWord(kind, p[kind], asked, asOf, now)).length;
+		const words = {
+			status_words: tally("status"),
+			lifecycle_words: tally("lifecycle"),
+		};
+		// The filter that matches nothing on its own, if there is one.
+		const empty = (["status", "lifecycle"] as const).find((kind) => {
+			const asked = filters[kind];
+			return asked !== null && count(kind, asked) === 0;
+		});
+		const asked = empty ? filters[empty] : null;
+		if (!empty || asked === null) {
+			return {
+				asked: `${filters.status} and ${filters.lifecycle}`,
+				...words,
+				note: `No listed project has both status "${filters.status}" and lifecycle "${filters.lifecycle}", though each matches some on its own.`,
+			};
+		}
 		const a = corpus.projects.archive;
 		const wider = countPairs(a.lifecycle).find(([w]) => w === asked);
-		const listed = Object.keys(corpus.projects.curated).length;
+		const listed = empty === "status" ? count("lifecycle", asked) : 0;
+		let elsewhere = "";
+		if (listed) {
+			elsewhere = ` It is a lifecycle word here: ${listed} listed projects have it as their lifecycle.`;
+		} else if (wider) {
+			elsewhere = ` ${wider[1]} projects in the wider archive of ${a.total} have the lifecycle "${asked}"; they are counted in archive but not listed.`;
+		}
 		return {
 			asked,
-			status_words: tally((p) => p.status),
-			lifecycle_words: tally((p) => p.lifecycle),
-			note: wider
-				? `None of the ${listed} listed projects has "${asked}". ${wider[1]} projects in the wider archive of ${a.total} have the lifecycle "${asked}"; they are counted in archive but not listed.`
-				: `None of the ${listed} listed projects has "${asked}". The words that do match are in status_words and lifecycle_words.`,
+			...words,
+			note: `None of the ${all.length} listed projects has the ${empty} "${asked}".${elsewhere} The recorded words that do match are in status_words and lifecycle_words.`,
 		};
 	}
 
@@ -463,9 +511,11 @@ export function createTools(
 				...v,
 			}),
 		);
-		// Filters match the recorded word, not the shown one.
-		if (opts.status)
-			projects = projects.filter((p) => p.status === opts.status);
+		const status = opts.status;
+		if (status)
+			projects = projects.filter((p) =>
+				hasWord("status", p.status, status, as_of, now),
+			);
 		if (opts.limit) projects = projects.slice(0, Math.max(opts.limit, 1));
 		const archive = datedArchive(as_of, now);
 		return {
@@ -474,8 +524,8 @@ export function createTools(
 			note: staleNote(as_of, age_days),
 			count: projects.length,
 			projects: projects.map((p) => dated(p, as_of, now)),
-			...(opts.status && projects.length === 0
-				? { no_match: noMatch(opts.status) }
+			...(status && projects.length === 0
+				? { no_match: noMatch({ status, lifecycle: null }, as_of, now) }
 				: {}),
 			archive: {
 				...corpus.projects.archive,
@@ -526,7 +576,7 @@ export function createTools(
 			generated_at: repoProfiles.index.generated_at,
 			as_of,
 			age_days,
-			note: staleNote(as_of, age_days),
+			note: staleNote(as_of, age_days, "freshness_recorded"),
 			count: profiles.length,
 			profiles: profiles.map((p) => {
 				const shown = shownWord(p.freshness_status, as_of, now);
@@ -570,9 +620,9 @@ export function createTools(
 		// and the freshness word for today are new top-level fields beside it.
 		const profile = repoProfiles.profiles[repoId];
 		const now = clock();
-		const as_of = dateOf(
-			profile.freshness.generated_at ?? repoProfiles.index.generated_at,
-		);
+		const as_of =
+			dateOf(profile.freshness.generated_at) ??
+			dateOf(repoProfiles.index.generated_at);
 		const recorded =
 			typeof profile.freshness.status === "string"
 				? profile.freshness.status
@@ -743,22 +793,14 @@ export function createTools(
 		const status = opts.status || null;
 		const lifecycle = opts.lifecycle || null;
 		const { as_of, age_days, now } = projectsDate();
-		// Filters match the recorded word, not the shown one.
-		const recorded = (c: GalleryCard) => ({
-			status: c.recorded ? c.recorded.status : c.status,
-			lifecycle: c.recorded ? c.recorded.lifecycle : c.lifecycle,
-		});
 		const cards = galleryCards(as_of, now).filter((c) => {
-			const r = recorded(c);
+			const r = c.recorded ?? c;
 			return (
-				(!status || r.status === status) &&
-				(!lifecycle ||
-					(lifecycle === "none"
-						? r.lifecycle === null
-						: r.lifecycle === lifecycle))
+				(!status || hasWord("status", r.status, status, as_of, now)) &&
+				(!lifecycle || hasWord("lifecycle", r.lifecycle, lifecycle, as_of, now))
 			);
 		});
-		const asked = cards.length === 0 ? (status ?? lifecycle) : null;
+		const unmatched = cards.length === 0 && Boolean(status || lifecycle);
 		return {
 			view: "gallery",
 			generated_at: corpus.projects.generated_at,
@@ -768,7 +810,9 @@ export function createTools(
 			filters: { status, lifecycle },
 			count: cards.length,
 			cards,
-			...(asked && asked !== "none" ? { no_match: noMatch(asked) } : {}),
+			...(unmatched
+				? { no_match: noMatch({ status, lifecycle }, as_of, now) }
+				: {}),
 			archive: archiveSummary(as_of, now),
 		};
 	}
