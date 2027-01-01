@@ -26,7 +26,7 @@ What changed for people who run the package, since 0.2.0
   that do match with their counts (`no_match`), and says how many projects in the wider
   archive have that lifecycle but are counted, not listed.
 - Changed: `search` folds plurals. "memories" finds what "memory" finds, and the
-  reverse, including words the corpus writes only in the plural. Irregular plurals and a
+  reverse, including words the corpus writes only in the plural (singulars of four letters or more). Irregular plurals and a
   short list of look-alike words do not match. Pages that hold the words exactly as typed come first
   among equal scores. A snippet centers on the word that matched.
 - The package reads the clock on each call, so a long-running server keeps counting.

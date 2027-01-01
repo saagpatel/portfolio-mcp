@@ -85,6 +85,15 @@ describe("plural pairs over the baked corpus", () => {
 		}
 	});
 
+	it("finds nothing for words that only look like a short word plus es", () => {
+		for (const q of ["runes", "canes", "Andes", "doe", "thi"]) {
+			expect(tools.search(q).count, q).toBe(0);
+		}
+		for (const q of ["boxes", "branches"]) {
+			expect(tools.search(q).count, q).toBeGreaterThan(0);
+		}
+	});
+
 	it("keeps a snippet on the word that matched", () => {
 		const hit = tools.search("memories", { limit: 1 }).results[0];
 		expect(hit?.snippet.toLowerCase()).toMatch(/memor(y|ies)/);

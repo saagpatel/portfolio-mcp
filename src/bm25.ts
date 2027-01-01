@@ -35,6 +35,10 @@ export const NO_FOLD: ReadonlySet<string> = new Set([
 	"grounds",
 ]);
 
+/** Dropping es leaves an English singular only after these endings; without
+ * the check "runes" would find "run" and "nod" would find "nodes". */
+const TAKES_ES = /(?:[sxzo]|ch|sh)$/;
+
 /** The shorter forms a plural might have come from, in the order tried. */
 const shorterForms = (word: string): string[] => {
 	if (
@@ -44,10 +48,11 @@ const shorterForms = (word: string): string[] => {
 		NO_FOLD.has(word)
 	)
 		return [];
+	const bare = word.slice(0, -2);
 	return [
 		word.endsWith("ies") ? `${word.slice(0, -3)}y` : "",
 		word.slice(0, -1),
-		word.endsWith("es") ? word.slice(0, -2) : "",
+		word.endsWith("es") && TAKES_ES.test(bare) ? bare : "",
 	].filter((c) => c.length >= 3);
 };
 
@@ -59,10 +64,10 @@ export interface Stemmer {
 
 /**
  * Plural folding for words of four or more letters that end in s but not ss:
- * try ies to y, then drop s, then drop es, and accept only a form that occurs
+ * try ies to y, then drop s, then drop es (after s, x, z, ch, sh or o), and accept only a form that occurs
  * in the corpus vocabulary. A plural the corpus never writes in the singular is
- * reached the other way round: its singular folds to it. Anything else stays as
- * written.
+ * reached the other way round: its singular of four letters or more folds to it.
+ * Anything else stays as written.
  *
  * Everything remembered comes from the vocabulary and is built here. A word
  * from a query is never stored, so what visitors type cannot pile up.
@@ -75,11 +80,9 @@ export const makeStemmer = (vocab: ReadonlySet<string>): Stemmer => {
 	for (const word of vocab) {
 		if (known.get(word) !== word) continue;
 		for (const one of shorterForms(word)) {
-			// Dropping es gives an English singular only after these endings;
-			// without the check "nod" would find "nodes".
-			const bareEs = one === word.slice(0, -2) && !word.endsWith("ies");
-			if (bareEs && !/(?:[sxzo]|ch|sh)$/.test(one)) continue;
-			if (!known.has(one)) known.set(one, word);
+			// This way round the word need not be a plural at all ("does",
+			// "this"), and three letters are too easily another word.
+			if (one.length >= 4 && !known.has(one)) known.set(one, word);
 		}
 	}
 	return Object.assign((word: string) => known.get(word) ?? fold(word), {
