@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import {
@@ -86,8 +87,7 @@ describe("dated project facts on the baked corpus", () => {
 		const ids = Object.keys(corpus.repoProfiles?.profiles ?? {});
 		const one = t.getRepoProfile(ids[0] ?? "");
 		expect(one).toMatchObject({
-			as_of: expect.any(String),
-			age_days: expect.any(Number),
+			dated: { as_of: expect.any(String), age_days: expect.any(Number) },
 		});
 	});
 
@@ -254,21 +254,50 @@ describe("dated project facts on the baked corpus", () => {
 		expect(later.projects.some((p) => p.status === "unconfirmed")).toBe(true);
 	});
 
-	it("returns the stored repo profile as baked, with new fields beside it", () => {
+	it("returns the stored repo profile as baked, with one new key beside it", () => {
 		const profiles = corpus.repoProfiles?.profiles ?? {};
 		const id = Object.keys(profiles)[0] ?? "";
 		const stored = profiles[id];
 		const t = createTools(corpus, () => at(60));
 		const got = t.getRepoProfile(id);
 		if ("error" in got) throw new Error(got.error);
-		const { as_of, age_days, freshness_now, ...rest } = got;
-		expect(rest).toEqual(stored); // checksum-carrying record untouched
-		expect(rest.freshness.status).toBe(stored?.freshness.status); // dated word inside stays
-		expect(age_days).toBeGreaterThan(STALE_AFTER_DAYS);
-		expect(freshness_now).toMatchObject({
+		const { dated, ...rest } = got;
+		expect(rest).toEqual(stored);
+		expect(rest.freshness.status).toBe(stored?.freshness.status);
+		expect(dated.age_days).toBeGreaterThan(STALE_AFTER_DAYS);
+		expect(dated.freshness).toEqual({
 			status: "unconfirmed",
 			recorded: stored?.freshness.status,
 		});
+		expect(dated.note).toContain("This profile was recorded on");
+	});
+
+	it("keeps every profile's own checksum true once dated is set aside", () => {
+		// portfolio-index, scripts/build-repo-profiles.py, with_payload_hash:
+		// SHA-256 of sorted, compact JSON with integrity.payload_sha256 null.
+		const sorted = (v: unknown): unknown => {
+			if (Array.isArray(v)) return v.map(sorted);
+			if (typeof v !== "object" || v === null) return v;
+			return Object.fromEntries(
+				Object.entries(v)
+					.sort(([a], [b]) => (a < b ? -1 : 1))
+					.map(([k, x]) => [k, sorted(x)]),
+			);
+		};
+		const ids = Object.keys(corpus.repoProfiles?.profiles ?? {});
+		expect(ids.length).toBeGreaterThan(0);
+		const t = createTools(corpus, () => at(60));
+		for (const id of ids) {
+			const answer = JSON.parse(JSON.stringify(t.getRepoProfile(id)));
+			const { dated, ...profile } = answer;
+			expect(dated).toBeDefined();
+			const want = profile.integrity.payload_sha256;
+			profile.integrity.payload_sha256 = null;
+			const got = createHash("sha256")
+				.update(JSON.stringify(sorted(profile)))
+				.digest("hex");
+			expect(got, id).toBe(want);
+		}
 	});
 
 	it("marks repo-profile freshness unconfirmed in the list and keeps the recorded word", () => {

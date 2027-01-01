@@ -40,7 +40,7 @@ const INSTRUCTIONS =
 	"as interactive views in hosts that support MCP Apps and as JSON elsewhere. " +
 	"find_reading_path joins two pieces by the links Saagar wrote, with the sentence " +
 	"behind each step, and show_reading_map gives every essay, note and numbered chapter with its links. " +
-	"Project and repo answers carry the date of the data behind them (as_of and age_days); " +
+	"Project and repo answers carry the date of the data behind them (as_of and age_days, under dated in get_repo_profile); " +
 	"search, list_corpus, get_profile and get_operant_results carry as_of. " +
 	'Once project or repo facts are over 31 days old, a status or freshness that claimed current activity reads "unconfirmed", ' +
 	"with the recorded word and date beside it: treat those as unknown, not as current.";
@@ -217,7 +217,8 @@ export function buildServer(): McpServer {
 			description:
 				"Return one public-safe repo answering profile by repo_id, including purpose, safe commands, " +
 				"agent surfaces, proof refs, freshness, exclusions, limitations, and integrity metadata. " +
-				"The stored record is unchanged; as_of, age_days and freshness_now (today's reading of the recorded freshness) are added beside it.",
+				"The profile is returned exactly as baked; what the server adds (as_of, age_days, today's reading of the freshness word, a note) " +
+				'is under the one key "dated". integrity.payload_sha256 covers the profile without that key.',
 			inputSchema: {
 				repoId: z
 					.string()

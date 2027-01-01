@@ -5,7 +5,7 @@
 What changed for people who run the package, since 0.2.0
 
 - Added: answers say how old their data is. `list_projects`, `show_project_gallery`,
-  `show_project_timeline`, `list_repo_profiles` and `get_repo_profile` give `as_of` (the
+  `show_project_timeline`, `list_repo_profiles` and `get_repo_profile` (under `dated`) give `as_of` (the
   date the list was baked) and `age_days` (whole days from then to the moment of the
   call). `search`, `list_corpus`, `get_profile` and `get_operant_results` give `as_of`.
 - Changed: once a project list or repo-profile index is more than 31 days old, a status,
@@ -19,9 +19,9 @@ What changed for people who run the package, since 0.2.0
   Attention states and the maintained count are given as recorded. The gallery and timeline views show
   the date, the age and the recorded word, and a card says "Last active" with its
   date instead of "Active".
-- `get_repo_profile` returns the stored profile exactly as baked (it carries a checksum)
-  with `as_of`, `age_days` and `freshness_now` beside it. The freshness word inside the
-  stored record is the dated word it always was.
+- `get_repo_profile` returns the stored profile exactly as baked, every recorded word
+  included. What the server adds sits under one new key, `dated`, which the profile's
+  checksum does not cover.
 - Changed: a `status` or `lifecycle` filter with no match, such as "archived", now returns the words
   that do match with their counts (`no_match`), and says how many projects in the wider
   archive have that lifecycle but are counted, not listed.

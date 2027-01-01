@@ -119,12 +119,13 @@ function staleNote(
 	asOf: string | null,
 	age: number | null,
 	keptIn = "recorded",
+	what = "list",
 ): string | null {
 	if (age === null) {
-		return "This list carries no usable date, so words that claim current activity read unconfirmed.";
+		return `This ${what} carries no usable date, so words that claim current activity read unconfirmed.`;
 	}
 	if (age <= STALE_AFTER_DAYS) return null;
-	return `This list was recorded on ${asOf} and is ${age} days old. Words that claim current activity read "unconfirmed"; the recorded word is kept in "${keptIn}".`;
+	return `This ${what} was recorded on ${asOf} and is ${age} days old. Words that claim current activity read "unconfirmed"; the recorded word is kept in "${keptIn}".`;
 }
 
 /** A filter matches the word as recorded or as shown today; the lifecycle
@@ -595,12 +596,11 @@ export function createTools(
 	/** get_repo_profile: one public-safe repo answering profile by repo id. */
 	function getRepoProfile(repoId: string):
 		| (RepoProfile & {
-				as_of: string | null;
-				age_days: number | null;
-				freshness_now: {
-					status: string | null;
-					recorded: string | null;
+				dated: {
 					as_of: string | null;
+					age_days: number | null;
+					freshness: { status: string | null; recorded: string | null };
+					note: string | null;
 				};
 		  })
 		| { error: string } {
@@ -616,25 +616,25 @@ export function createTools(
 				error: `No repo profile with repo_id "${repoId}". Call list_repo_profiles to see available ids.`,
 			};
 		}
-		// The stored record is returned as baked (it carries a checksum); the date
-		// and the freshness word for today are new top-level fields beside it.
+		// The stored record is returned exactly as baked: its checksum covers it.
+		// Everything added here sits under the one key "dated".
 		const profile = repoProfiles.profiles[repoId];
 		const now = clock();
 		const as_of =
 			dateOf(profile.freshness.generated_at) ??
 			dateOf(repoProfiles.index.generated_at);
+		const age_days = ageDays(as_of, now);
 		const recorded =
 			typeof profile.freshness.status === "string"
 				? profile.freshness.status
 				: null;
 		return {
 			...profile,
-			as_of,
-			age_days: ageDays(as_of, now),
-			freshness_now: {
-				status: shownWord(recorded, as_of, now),
-				recorded,
+			dated: {
 				as_of,
+				age_days,
+				freshness: { status: shownWord(recorded, as_of, now), recorded },
+				note: staleNote(as_of, age_days, "dated.freshness.recorded", "profile"),
 			},
 		};
 	}

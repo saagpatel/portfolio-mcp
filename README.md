@@ -38,7 +38,7 @@ SSRF / exfil surface).
 | `get_profile` | About, now, and uses. Missing standalone pages draw their text from the corresponding About sections |
 | `list_projects` | Curated public-safe projects and anonymized aggregates, with optional `status` (the recorded word) and `limit`. Gives `as_of` and `age_days`; see "How old the facts are" |
 | `list_repo_profiles` | Public-safe repo profile index with freshness and proof counts, with optional `attentionState` and `limit`. Gives `as_of` and `age_days` |
-| `get_repo_profile` | One repo answering profile by the `repoId` argument |
+| `get_repo_profile` | One repo answering profile by the `repoId` argument, as baked, with `dated` beside it |
 | `get_operant_results` | Public, sanitized OPERANT calibration results (per-model OCS) |
 | `show_project_gallery` | Curated projects as gallery cards (MCP App); optional `status`, `lifecycle` |
 | `show_project_timeline` | Curated projects by last-active month, with archive lifecycle mix (MCP App) |
@@ -109,6 +109,9 @@ Documents are also exposed as **Resources** (`portfolio://essays/{slug}`, `portf
 Project status, lifecycle and repo-profile freshness are words recorded on the day the
 site's list was baked. The project and repo tools say which day (`as_of`) and how many
 days ago that was (`age_days`, whole UTC days, counted at the moment of the call).
+`get_repo_profile` gives them under `dated` and leaves the profile exactly as baked, so
+`integrity.payload_sha256` covers the answer without that key (hashed as the builder does:
+sorted keys, compact JSON, the hash field null).
 `search`, `list_corpus`, `get_profile` and `get_operant_results` give `as_of`. A list
 dated more than a day in the future counts as undated.
 Once a list is more than 31 days old, a word that claimed current activity ("active",
