@@ -85,7 +85,7 @@ const lifecycleLabel = (lifecycle: string | null): string =>
 /** "recorded active, Aug 22, 2026", for a word that reads unconfirmed. */
 const recordedNote = (r: RecordedWords | undefined): string =>
 	r
-		? `recorded ${[r.status, r.lifecycle].filter(Boolean).join(" / ")}, ${formatDate(r.as_of)}`
+		? `recorded ${[...new Set([r.status, r.lifecycle].filter(Boolean))].join(" / ")}, ${formatDate(r.as_of)}`
 		: "";
 
 const plural = (n: number, word: string): string =>
@@ -191,7 +191,7 @@ function card(c: GalleryCard, opts: RenderOptions): string {
 ${c.category ? `<p class="cat">${esc(c.category)}</p>` : ""}
 ${c.purpose ? `<p class="purpose">${esc(c.purpose)}</p>` : ""}
 ${stack}
-<div class="meta"><span class="when">Active <time datetime="${esc(c.last_active ?? "")}">${formatDate(c.last_active)}</time></span>${c.status ? `<span class="status" title="Activity signal from the portfolio audit">audit: ${esc(c.status)}${c.recorded ? ` (${esc(recordedNote(c.recorded))})` : ""}</span>` : ""}${flag(c.tests, "tests")}${flag(c.ci, "CI")}</div>
+<div class="meta"><span class="when">Last active <time datetime="${esc(c.last_active ?? "")}">${formatDate(c.last_active)}</time></span>${c.status ? `<span class="status" title="Activity signal from the portfolio audit">audit: ${esc(c.status)}${c.recorded ? ` (${esc(recordedNote(c.recorded))})` : ""}</span>` : ""}${flag(c.tests, "tests")}${flag(c.ci, "CI")}</div>
 ${actions ? `<div class="actions">${actions}</div>` : ""}
 </li>`;
 }

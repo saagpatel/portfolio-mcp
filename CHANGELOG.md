@@ -16,7 +16,8 @@ What changed for people who run the package, since 0.2.0
   "archived") are unchanged. The lifecycle counts for the whole archive follow the same
   rule, with `unconfirmed_words` naming the recorded words they hide. `status` and
   `lifecycle` filters still match the recorded word. The gallery and timeline views show
-  the date, the age and the recorded word.
+  the date, the age and the recorded word, and a card says "Last active" with its
+  date instead of "Active".
 - `get_repo_profile` returns the stored profile exactly as baked (it carries a checksum)
   with `as_of`, `age_days` and `freshness_now` beside it. The freshness word inside the
   stored record is the dated word it always was.

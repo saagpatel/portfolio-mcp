@@ -226,6 +226,21 @@ describe("dated views", () => {
 		expect(html).toMatch(/recorded [a-z/ -]+, /);
 		expect(html).not.toMatch(/audit: active/);
 		expect(html).not.toMatch(/audit: recent/);
+		// The date on a card is history, not a claim that the project is active now.
+		expect(html).toContain("Last active <time");
+		expect(html).not.toMatch(/>Active </);
+		// A card and list_projects give the same words for the same project.
+		const facts = new Map(
+			tools.listProjects().projects.map((p) => [p.slug, p]),
+		);
+		for (const card of gallery.cards) {
+			const fact = facts.get(card.slug);
+			expect([card.status, card.lifecycle, card.last_active]).toEqual([
+				fact?.status,
+				fact?.lifecycle,
+				fact?.last_active,
+			]);
+		}
 		const timeline = timelineBody(tools.projectTimeline(), { canAsk: false });
 		expect(timeline).toContain("Data as of");
 		expect(timeline).toContain("unconfirmed (recorded active)");
