@@ -14,14 +14,25 @@ export const tokenize = (s: string): string[] =>
 
 /** Words the plural rule must never fold, because the shorter form the rule
  * would reach is a different word or a different thing: news/new, https/http,
- * bites/bit, scrapes/scrap, statistics/statist. Each is exercised in
- * test/bm25.test.ts. */
+ * bites/bit, scrapes/scrap, statistics/statist, axes (of a chart)/axe,
+ * odds/odd, sometimes/sometime, seconds (of time)/second (after first),
+ * bounds (limits)/bound, generals (officers)/general, lasts (endures)/last,
+ * grounds (reasons)/ground. Each is exercised in test/bm25.test.ts. Found by
+ * reading every fold over the baked corpus; a re-baked corpus can add more. */
 export const NO_FOLD: ReadonlySet<string> = new Set([
 	"news",
 	"https",
 	"bites",
 	"scrapes",
 	"statistics",
+	"axes",
+	"odds",
+	"sometimes",
+	"seconds",
+	"bounds",
+	"generals",
+	"lasts",
+	"grounds",
 ]);
 
 /**
