@@ -251,8 +251,10 @@ moved to a verified replacement endpoint.
 ## Publish (Layer 2)
 
 Push a tag `v<version>` that matches `package.json`, on a commit of `main` whose CI has passed.
-`.github/workflows/publish-npm.yml` runs the tests, builds the package and publishes that
-build as `saagar-portfolio-mcp`, with npm provenance.
+`.github/workflows/publish-npm.yml` runs the tests, builds the package and stages that
+build as `saagar-portfolio-mcp`, with npm provenance. It goes public only after a
+maintainer approves the staged version with their second factor, on npmjs.com or with
+`npm stage approve`.
 
 Once published, anyone can run it locally with `npx saagar-portfolio-mcp` (no install).
 
