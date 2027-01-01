@@ -212,7 +212,12 @@ export function createTools(corpus: Corpus) {
 				url: d.url,
 				date: d.date,
 				score: Number(hit.score.toFixed(4)),
-				snippet: snippet(d.body_markdown || d.description, query),
+				snippet: snippet(
+					d.body_markdown || d.description,
+					query,
+					160,
+					index.stem,
+				),
 			});
 			if (results.length >= limit) break;
 		}

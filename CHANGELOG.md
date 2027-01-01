@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+What changed for people who run the package, since 0.2.0
+
+- Changed: `search` folds plurals. "memories" finds what "memory" finds, and the
+  reverse; a word ending in `ies`, `s` or `es` is matched to its singular only when
+  that form occurs in the corpus. Pages that hold the words exactly as typed come first
+  among equal scores. A snippet centers on the word that matched.
+
 ## 0.2.0
 
 What changed for people who run the package, since 0.1.0
