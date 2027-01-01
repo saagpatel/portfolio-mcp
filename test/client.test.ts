@@ -51,6 +51,9 @@ const card = (slug: string, lifecycle: string | null): GalleryCard => ({
 const galleryView = (cards: GalleryCard[]): ProjectGalleryView => ({
 	view: "gallery",
 	generated_at: "t",
+	as_of: null,
+	age_days: null,
+	note: null,
 	filters: { status: null, lifecycle: null },
 	count: cards.length,
 	cards,

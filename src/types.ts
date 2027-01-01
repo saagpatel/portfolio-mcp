@@ -163,6 +163,23 @@ export interface Corpus {
 /** A [label, count] pair from the anonymized archive aggregates. */
 export type CountPair = [string, number];
 
+/** The words a record carried when it was baked, given beside a shown word that
+ * replaced them because the list is old. */
+export type RecordedWords = {
+	status: string | null;
+	lifecycle: string | null;
+	as_of: string | null;
+};
+
+/** What a question returns when its filter matched nothing: the words that do
+ * match, with counts, and what the wider archive holds. */
+export type NoMatch = {
+	asked: string;
+	status_words: CountPair[];
+	lifecycle_words: CountPair[];
+	note: string;
+};
+
 export type GalleryCard = {
 	slug: string;
 	name: string; // display name from the public repo profile, else the slug
@@ -175,6 +192,7 @@ export type GalleryCard = {
 	tests: boolean;
 	ci: boolean;
 	url: string | null; // public repository link, only when the profile names one
+	recorded?: RecordedWords; // present when status or lifecycle was replaced
 };
 
 export type ArchiveSummary = {
@@ -185,11 +203,17 @@ export type ArchiveSummary = {
 	shown: number;
 	stacks: CountPair[];
 	lifecycle: CountPair[];
+	// Recorded lifecycle words counted under "unconfirmed" because the list is old.
+	unconfirmed_words?: string[];
 };
 
 export type ProjectGalleryView = {
 	view: "gallery";
 	generated_at: string;
+	as_of: string | null;
+	age_days: number | null;
+	note: string | null;
+	no_match?: NoMatch;
 	filters: { status: string | null; lifecycle: string | null };
 	count: number;
 	cards: GalleryCard[];
@@ -204,6 +228,7 @@ export type TimelineEvent = {
 	status: string | null;
 	stack: string[];
 	url: string | null;
+	recorded?: RecordedWords;
 };
 
 export type TimelineMonth = {
@@ -216,6 +241,9 @@ export type ProjectTimelineView = {
 	title: string;
 	basis: string; // what each event's date means
 	generated_at: string;
+	as_of: string | null;
+	age_days: number | null;
+	note: string | null;
 	count: number;
 	undated: string[]; // slugs with no last-active date
 	months: TimelineMonth[];

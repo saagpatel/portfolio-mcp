@@ -164,6 +164,9 @@ describe("timeline rendering", () => {
 			title: "Project timeline",
 			basis: "basis",
 			generated_at: "t",
+			as_of: null,
+			age_days: null,
+			note: null,
 			count: 1,
 			undated: ["ghost"],
 			months: [
@@ -204,6 +207,41 @@ describe("timeline rendering", () => {
 		const view = createTools(corpus).projectTimeline();
 		expect(view.months.length).toBeGreaterThan(0);
 		expect(timelineBody(view, { canAsk: true })).toContain('class="event lc-');
+	});
+});
+
+describe("dated views", () => {
+	const DAY = 86_400_000;
+	const later = () =>
+		new Date(Date.parse(corpus.projects.generated_at.slice(0, 10)) + 90 * DAY);
+
+	it("shows the date, the age and the recorded word on an old list", () => {
+		const tools = createTools(corpus, later);
+		const gallery = tools.projectGallery();
+		const header = galleryHeader(gallery);
+		expect(header).toContain("Data as of");
+		expect(header).toContain("90 days old");
+		const html = galleryCards(gallery.cards, { canAsk: false });
+		expect(html).toContain("unconfirmed");
+		expect(html).toMatch(/recorded [a-z/ -]+, /);
+		expect(html).not.toMatch(/audit: active/);
+		expect(html).not.toMatch(/audit: recent/);
+		const timeline = timelineBody(tools.projectTimeline(), { canAsk: false });
+		expect(timeline).toContain("Data as of");
+		expect(timeline).toContain("unconfirmed (recorded active)");
+		expect(timeline).not.toMatch(/active · audit: active/);
+	});
+
+	it("shows the recorded words as they were on a young list", () => {
+		const young = () =>
+			new Date(Date.parse(corpus.projects.generated_at.slice(0, 10)) + 5 * DAY);
+		const html = galleryCards(
+			createTools(corpus, young).projectGallery().cards,
+			{
+				canAsk: false,
+			},
+		);
+		expect(html).not.toContain("unconfirmed");
 	});
 });
 

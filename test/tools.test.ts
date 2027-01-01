@@ -78,7 +78,7 @@ const fixture: Corpus = {
 		},
 	},
 	projects: {
-		generated_at: "t",
+		generated_at: "2026-06-28T00:00:00Z",
 		source_schema_version: "0.6.0",
 		public: true,
 		curated: {
@@ -329,55 +329,58 @@ describe("app views", () => {
 	// the archive aggregates carry a malformed row the builder must drop.
 	const githubProfile = fixture.repoProfiles?.profiles.githubrepoauditor;
 	if (!githubProfile) throw new Error("fixture needs a repo profile");
-	const withProfiles = createTools({
-		...fixture,
-		projects: {
-			...fixture.projects,
-			curated: {
-				...fixture.projects.curated,
-				githubrepoauditor: {
-					stack: ["TypeScript"],
-					status: "active",
-					lifecycle: "active",
-					last_active: "2026-06-21",
-					tests: true,
-					ci: false,
+	const withProfiles = createTools(
+		{
+			...fixture,
+			projects: {
+				...fixture.projects,
+				curated: {
+					...fixture.projects.curated,
+					githubrepoauditor: {
+						stack: ["TypeScript"],
+						status: "active",
+						lifecycle: "active",
+						last_active: "2026-06-21",
+						tests: true,
+						ci: false,
+					},
+					undated: {
+						stack: [],
+						status: null,
+						lifecycle: null,
+						last_active: null,
+						tests: false,
+						ci: false,
+					},
 				},
-				undated: {
-					stack: [],
-					status: null,
-					lifecycle: null,
-					last_active: null,
-					tests: false,
-					ci: false,
+				archive: {
+					...fixture.projects.archive,
+					stacks: [["TypeScript", 9], ["bad"], 3],
+					lifecycle: [
+						["active", 100],
+						["archived", 20],
+					],
 				},
 			},
-			archive: {
-				...fixture.projects.archive,
-				stacks: [["TypeScript", 9], ["bad"], 3],
-				lifecycle: [
-					["active", 100],
-					["archived", 20],
-				],
+			repoProfiles: fixture.repoProfiles && {
+				...fixture.repoProfiles,
+				profiles: {
+					githubrepoauditor: {
+						...githubProfile,
+						public_reference: "https://github.com/saagpatel/GithubRepoAuditor",
+					},
+					mcpforge: {
+						...githubProfile,
+						repo_id: "mcpforge",
+						display_name: "MCPForge",
+						public_reference: "javascript:alert(1)",
+						summary: { ...githubProfile.summary, purpose: "unknown" },
+					},
+				},
 			},
 		},
-		repoProfiles: fixture.repoProfiles && {
-			...fixture.repoProfiles,
-			profiles: {
-				githubrepoauditor: {
-					...githubProfile,
-					public_reference: "https://github.com/saagpatel/GithubRepoAuditor",
-				},
-				mcpforge: {
-					...githubProfile,
-					repo_id: "mcpforge",
-					display_name: "MCPForge",
-					public_reference: "javascript:alert(1)",
-					summary: { ...githubProfile.summary, purpose: "unknown" },
-				},
-			},
-		},
-	});
+		() => new Date("2026-07-05T12:00:00Z"),
+	);
 
 	it("builds gallery cards joined with public profiles, newest first", () => {
 		const view = withProfiles.projectGallery();

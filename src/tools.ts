@@ -11,6 +11,7 @@ import type {
 	FullDoc,
 	GalleryCard,
 	IndexRecord,
+	NoMatch,
 	OperantDecisionRow,
 	OperantLabel,
 	OperantProviderRow,
@@ -21,6 +22,7 @@ import type {
 	ProjectGalleryView,
 	ProjectRecord,
 	ProjectTimelineView,
+	RecordedWords,
 	RepoProfile,
 	RepoProfileIndex,
 	RepoProfileIndexRecord,
@@ -61,6 +63,60 @@ function byRecency(a: GalleryCard, b: GalleryCard): number {
 		return a.last_active < b.last_active ? 1 : -1;
 	}
 	return a.name.localeCompare(b.name);
+}
+
+// ---- dated facts ----
+// Project status, lifecycle and repo-profile freshness are words recorded on the
+// day a list was baked. They say nothing about today, so once the list is older
+// than STALE_AFTER_DAYS a word that claims current activity is shown as
+// "unconfirmed", with the recorded word and date kept beside it.
+
+export const STALE_AFTER_DAYS = 31;
+const DAY_MS = 86_400_000;
+
+/** Recorded words that claim something is going on now. */
+const CLAIMS_CURRENT: ReadonlySet<string> = new Set([
+	"active",
+	"fresh",
+	"recent",
+	"current",
+]);
+
+/** YYYY-MM-DD from a date or timestamp string, else null. */
+export function dateOf(value: unknown): string | null {
+	const m = typeof value === "string" ? /^\d{4}-\d{2}-\d{2}/.exec(value) : null;
+	return m && !Number.isNaN(Date.parse(m[0])) ? m[0] : null;
+}
+
+/** Whole days from a YYYY-MM-DD date to now, never negative; null without a date. */
+export function ageDays(asOf: string | null, now: Date): number | null {
+	if (!asOf) return null;
+	return Math.max(0, Math.floor((now.getTime() - Date.parse(asOf)) / DAY_MS));
+}
+
+/**
+ * The word to show for a recorded word, the date it was recorded and today.
+ * Up to STALE_AFTER_DAYS old it is the recorded word. After that a word that
+ * claims current activity reads "unconfirmed"; any other word ("stale",
+ * "dormant", "archived") is still what it was and stays.
+ */
+export function shownWord(
+	recorded: string | null,
+	asOf: string | null,
+	now: Date,
+): string | null {
+	if (recorded === null || !CLAIMS_CURRENT.has(recorded)) return recorded;
+	const age = ageDays(asOf, now);
+	return age !== null && age <= STALE_AFTER_DAYS ? recorded : "unconfirmed";
+}
+
+function staleNote(asOf: string | null, age: number | null): string | null {
+	if (age === null || age <= STALE_AFTER_DAYS) {
+		return age === null
+			? "This list carries no date, so words that claim current activity read unconfirmed."
+			: null;
+	}
+	return `This list was recorded on ${asOf} and is ${age} days old. Words that claim current activity read "unconfirmed"; the recorded word and date are kept in "recorded". Filters match the recorded word.`;
 }
 
 export interface SearchResult {
@@ -184,7 +240,12 @@ function siteLink(value: unknown, site: string): string | null {
 	}
 }
 
-export function createTools(corpus: Corpus) {
+export function createTools(
+	corpus: Corpus,
+	// Read on every call, never once at start: a long-lived Worker isolate would
+	// otherwise keep answering with the day it started.
+	clock: () => Date = () => new Date(),
+) {
 	const searchDocs: SearchDoc[] = Object.values(corpus.documents).map((d) => ({
 		id: d.id,
 		title: d.title,
@@ -192,11 +253,84 @@ export function createTools(corpus: Corpus) {
 	}));
 	const index = new Bm25(searchDocs);
 
+	/** The list's own date and age today. */
+	function projectsDate(): {
+		as_of: string | null;
+		age_days: number | null;
+		now: Date;
+	} {
+		const now = clock();
+		const as_of = dateOf(corpus.projects.generated_at);
+		return { as_of, age_days: ageDays(as_of, now), now };
+	}
+
+	/** Shown words for one project, plus the recorded ones when they differ. */
+	function dated<T extends { status: string | null; lifecycle: string | null }>(
+		p: T,
+		asOf: string | null,
+		now: Date,
+	): T & { recorded?: RecordedWords } {
+		const status = shownWord(p.status, asOf, now);
+		const lifecycle = shownWord(p.lifecycle, asOf, now);
+		if (status === p.status && lifecycle === p.lifecycle) return p;
+		return {
+			...p,
+			status,
+			lifecycle,
+			recorded: { status: p.status, lifecycle: p.lifecycle, as_of: asOf },
+		};
+	}
+
+	/** Lifecycle counts with old claims of activity folded under "unconfirmed". */
+	function datedArchive(
+		asOf: string | null,
+		now: Date,
+	): { lifecycle: CountPair[]; unconfirmed: string[] } {
+		const counts = new Map<string, number>();
+		const unconfirmed: string[] = [];
+		for (const [word, n] of countPairs(corpus.projects.archive.lifecycle)) {
+			const shown = shownWord(word, asOf, now) ?? word;
+			if (shown !== word) unconfirmed.push(word);
+			counts.set(shown, (counts.get(shown) ?? 0) + n);
+		}
+		return { lifecycle: [...counts.entries()], unconfirmed };
+	}
+
+	/** The answer to a filter that matched nothing: the words that do match. */
+	function noMatch(asked: string): NoMatch {
+		const tally = (pick: (p: ProjectRecord) => string | null): CountPair[] => {
+			const m = new Map<string, number>();
+			for (const v of Object.values(corpus.projects.curated)) {
+				const w = pick({ slug: "", ...v });
+				if (w) m.set(w, (m.get(w) ?? 0) + 1);
+			}
+			return [...m.entries()].sort(
+				(a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1),
+			);
+		};
+		const a = corpus.projects.archive;
+		const wider = countPairs(a.lifecycle).find(([w]) => w === asked);
+		const listed = Object.keys(corpus.projects.curated).length;
+		return {
+			asked,
+			status_words: tally((p) => p.status),
+			lifecycle_words: tally((p) => p.lifecycle),
+			note: wider
+				? `None of the ${listed} listed projects has "${asked}". ${wider[1]} projects in the wider archive of ${a.total} have the lifecycle "${asked}"; they are counted in archive but not listed.`
+				: `None of the ${listed} listed projects has "${asked}". The words that do match are in status_words and lifecycle_words.`,
+		};
+	}
+
 	/** search: BM25 over the whole corpus, optionally filtered to one section. */
 	function search(
 		query: string,
 		opts: { section?: DocType; limit?: number } = {},
-	): { query: string; count: number; results: SearchResult[] } {
+	): {
+		query: string;
+		count: number;
+		as_of: string | null;
+		results: SearchResult[];
+	} {
 		const limit = Math.min(Math.max(opts.limit ?? 10, 1), 25);
 		const results: SearchResult[] = [];
 		for (const hit of index.search(query, searchDocs.length)) {
@@ -221,7 +355,12 @@ export function createTools(corpus: Corpus) {
 			});
 			if (results.length >= limit) break;
 		}
-		return { query, count: results.length, results };
+		return {
+			query,
+			count: results.length,
+			as_of: dateOf(corpus.index.generated),
+			results,
+		};
 	}
 
 	/** get_document: the full Markdown of one document by id. */
@@ -235,6 +374,7 @@ export function createTools(corpus: Corpus) {
 
 	/** list_corpus: the table of contents, optionally filtered by type. */
 	function listCorpus(opts: { type?: DocType } = {}): {
+		as_of: string | null;
 		counts: Record<string, number>;
 		count: number;
 		documents: IndexRecord[];
@@ -242,11 +382,17 @@ export function createTools(corpus: Corpus) {
 		const docs = opts.type
 			? corpus.index.documents.filter((d) => d.type === opts.type)
 			: corpus.index.documents;
-		return { counts: corpus.index.counts, count: docs.length, documents: docs };
+		return {
+			as_of: dateOf(corpus.index.generated),
+			counts: corpus.index.counts,
+			count: docs.length,
+			documents: docs,
+		};
 	}
 
 	/** get_profile: the agent's "who is this" card, from about/now/uses. */
 	function getProfile(): {
+		as_of: string | null;
 		name: string;
 		summary: string;
 		site: string;
@@ -290,6 +436,7 @@ export function createTools(corpus: Corpus) {
 			return about.slice(start, end);
 		};
 		return {
+			as_of: dateOf(corpus.index.generated),
 			name: corpus.index.title,
 			summary: corpus.index.summary,
 			site: corpus.index.site,
@@ -301,23 +448,42 @@ export function createTools(corpus: Corpus) {
 
 	/** list_projects: the curated, public-safe project set + anonymized aggregates. */
 	function listProjects(opts: { status?: string; limit?: number } = {}): {
+		as_of: string | null;
+		age_days: number | null;
+		note: string | null;
 		count: number;
-		projects: ProjectRecord[];
-		archive: Corpus["projects"]["archive"];
+		projects: Array<ProjectRecord & { recorded?: RecordedWords }>;
+		no_match?: NoMatch;
+		archive: Corpus["projects"]["archive"] & { unconfirmed_words?: string[] };
 	} {
+		const { as_of, age_days, now } = projectsDate();
 		let projects: ProjectRecord[] = Object.entries(corpus.projects.curated).map(
 			([slug, v]) => ({
 				slug,
 				...v,
 			}),
 		);
+		// Filters match the recorded word, not the shown one.
 		if (opts.status)
 			projects = projects.filter((p) => p.status === opts.status);
 		if (opts.limit) projects = projects.slice(0, Math.max(opts.limit, 1));
+		const archive = datedArchive(as_of, now);
 		return {
+			as_of,
+			age_days,
+			note: staleNote(as_of, age_days),
 			count: projects.length,
-			projects,
-			archive: corpus.projects.archive,
+			projects: projects.map((p) => dated(p, as_of, now)),
+			...(opts.status && projects.length === 0
+				? { no_match: noMatch(opts.status) }
+				: {}),
+			archive: {
+				...corpus.projects.archive,
+				lifecycle: archive.lifecycle,
+				...(archive.unconfirmed.length
+					? { unconfirmed_words: archive.unconfirmed }
+					: {}),
+			},
 		};
 	}
 
@@ -328,8 +494,13 @@ export function createTools(corpus: Corpus) {
 		| {
 				available: true;
 				generated_at: string;
+				as_of: string | null;
+				age_days: number | null;
+				note: string | null;
 				count: number;
-				profiles: RepoProfileIndexRecord[];
+				profiles: Array<
+					RepoProfileIndexRecord & { freshness_recorded?: string }
+				>;
 				public_safety: RepoProfileIndex["public_safety"];
 		  }
 		| { available: false; note: string } {
@@ -347,17 +518,42 @@ export function createTools(corpus: Corpus) {
 			);
 		}
 		if (opts.limit) profiles = profiles.slice(0, Math.max(opts.limit, 1));
+		const now = clock();
+		const as_of = dateOf(repoProfiles.index.generated_at);
+		const age_days = ageDays(as_of, now);
 		return {
 			available: true,
 			generated_at: repoProfiles.index.generated_at,
+			as_of,
+			age_days,
+			note: staleNote(as_of, age_days),
 			count: profiles.length,
-			profiles,
+			profiles: profiles.map((p) => {
+				const shown = shownWord(p.freshness_status, as_of, now);
+				return shown === p.freshness_status
+					? p
+					: {
+							...p,
+							freshness_status: shown ?? p.freshness_status,
+							freshness_recorded: p.freshness_status,
+						};
+			}),
 			public_safety: repoProfiles.index.public_safety,
 		};
 	}
 
 	/** get_repo_profile: one public-safe repo answering profile by repo id. */
-	function getRepoProfile(repoId: string): RepoProfile | { error: string } {
+	function getRepoProfile(repoId: string):
+		| (RepoProfile & {
+				as_of: string | null;
+				age_days: number | null;
+				freshness_now: {
+					status: string | null;
+					recorded: string | null;
+					as_of: string | null;
+				};
+		  })
+		| { error: string } {
 		const repoProfiles = corpus.repoProfiles;
 		if (!repoProfiles) {
 			return {
@@ -365,11 +561,42 @@ export function createTools(corpus: Corpus) {
 					"No public repo-profile dataset is baked into this server build.",
 			};
 		}
-		return Object.hasOwn(repoProfiles.profiles, repoId)
-			? repoProfiles.profiles[repoId]
-			: {
-					error: `No repo profile with repo_id "${repoId}". Call list_repo_profiles to see available ids.`,
-				};
+		if (!Object.hasOwn(repoProfiles.profiles, repoId)) {
+			return {
+				error: `No repo profile with repo_id "${repoId}". Call list_repo_profiles to see available ids.`,
+			};
+		}
+		// The stored record is returned as baked (it carries a checksum); the date
+		// and the freshness word for today are new top-level fields beside it.
+		const profile = repoProfiles.profiles[repoId];
+		const now = clock();
+		const as_of = dateOf(
+			profile.freshness.generated_at ?? repoProfiles.index.generated_at,
+		);
+		const recorded =
+			typeof profile.freshness.status === "string"
+				? profile.freshness.status
+				: null;
+		return {
+			...profile,
+			as_of,
+			age_days: ageDays(as_of, now),
+			freshness_now: {
+				status: shownWord(recorded, as_of, now),
+				recorded,
+				as_of,
+			},
+		};
+	}
+
+	/** The date the stored OPERANT results were generated. */
+	function operantDate(): string | null {
+		const meta = isObj(corpus.operant?.figures.meta)
+			? corpus.operant?.figures.meta
+			: {};
+		return (
+			dateOf(corpus.operant?.profiles.generated_at) ?? dateOf(meta.generated)
+		);
 	}
 
 	/** get_operant_results: the public, sanitized OPERANT calibration results
@@ -386,6 +613,7 @@ export function createTools(corpus: Corpus) {
 		const fig = op.figures;
 		return {
 			available: true,
+			as_of: operantDate(),
 			headline: fig.headline ?? null,
 			metric: fig.metric ?? null,
 			decision: fig.decision ?? null,
@@ -459,8 +687,9 @@ export function createTools(corpus: Corpus) {
 	}
 
 	/** Archive aggregates with the untyped lists narrowed to [label, count]. */
-	function archiveSummary(): ArchiveSummary {
+	function archiveSummary(asOf: string | null, now: Date): ArchiveSummary {
 		const a = corpus.projects.archive;
+		const dated = datedArchive(asOf, now);
 		return {
 			total: a.total,
 			maintained: a.maintained,
@@ -468,12 +697,15 @@ export function createTools(corpus: Corpus) {
 			ci: a.ci,
 			shown: a.shown,
 			stacks: countPairs(a.stacks),
-			lifecycle: countPairs(a.lifecycle),
+			lifecycle: dated.lifecycle,
+			...(dated.unconfirmed.length
+				? { unconfirmed_words: dated.unconfirmed }
+				: {}),
 		};
 	}
 
 	/** Curated projects joined with their public repo profile, newest first. */
-	function galleryCards(): GalleryCard[] {
+	function galleryCards(asOf: string | null, now: Date): GalleryCard[] {
 		const profiles = corpus.repoProfiles?.profiles ?? {};
 		return Object.entries(corpus.projects.curated)
 			.map(([slug, p]): GalleryCard => {
@@ -481,19 +713,23 @@ export function createTools(corpus: Corpus) {
 					? profiles[slug]
 					: undefined;
 				const purpose = profile?.summary.purpose;
-				return {
-					slug,
-					name: profile?.display_name || slug,
-					category: profile?.summary.category || null,
-					purpose: purpose && purpose !== "unknown" ? purpose : null,
-					stack: p.stack,
-					status: p.status,
-					lifecycle: p.lifecycle,
-					last_active: p.last_active,
-					tests: p.tests,
-					ci: p.ci,
-					url: httpsUrl(profile?.public_reference),
-				};
+				return dated(
+					{
+						slug,
+						name: profile?.display_name || slug,
+						category: profile?.summary.category || null,
+						purpose: purpose && purpose !== "unknown" ? purpose : null,
+						stack: p.stack,
+						status: p.status,
+						lifecycle: p.lifecycle,
+						last_active: p.last_active,
+						tests: p.tests,
+						ci: p.ci,
+						url: httpsUrl(profile?.public_reference),
+					},
+					asOf,
+					now,
+				);
 			})
 			.sort(byRecency);
 	}
@@ -506,27 +742,41 @@ export function createTools(corpus: Corpus) {
 	): ProjectGalleryView {
 		const status = opts.status || null;
 		const lifecycle = opts.lifecycle || null;
-		const cards = galleryCards().filter(
-			(c) =>
-				(!status || c.status === status) &&
+		const { as_of, age_days, now } = projectsDate();
+		// Filters match the recorded word, not the shown one.
+		const recorded = (c: GalleryCard) => ({
+			status: c.recorded ? c.recorded.status : c.status,
+			lifecycle: c.recorded ? c.recorded.lifecycle : c.lifecycle,
+		});
+		const cards = galleryCards(as_of, now).filter((c) => {
+			const r = recorded(c);
+			return (
+				(!status || r.status === status) &&
 				(!lifecycle ||
 					(lifecycle === "none"
-						? c.lifecycle === null
-						: c.lifecycle === lifecycle)),
-		);
+						? r.lifecycle === null
+						: r.lifecycle === lifecycle))
+			);
+		});
+		const asked = cards.length === 0 ? (status ?? lifecycle) : null;
 		return {
 			view: "gallery",
 			generated_at: corpus.projects.generated_at,
+			as_of,
+			age_days,
+			note: staleNote(as_of, age_days),
 			filters: { status, lifecycle },
 			count: cards.length,
 			cards,
-			archive: archiveSummary(),
+			...(asked && asked !== "none" ? { no_match: noMatch(asked) } : {}),
+			archive: archiveSummary(as_of, now),
 		};
 	}
 
 	/** show_project_timeline: curated projects grouped by last-active month. */
 	function projectTimeline(): ProjectTimelineView {
-		const cards = galleryCards();
+		const { as_of, age_days, now } = projectsDate();
+		const cards = galleryCards(as_of, now);
 		const months = new Map<string, TimelineEvent[]>();
 		const undated: string[] = [];
 		for (const c of cards) {
@@ -544,6 +794,7 @@ export function createTools(corpus: Corpus) {
 				status: c.status,
 				stack: c.stack,
 				url: c.url,
+				...(c.recorded ? { recorded: c.recorded } : {}),
 			});
 			months.set(month, events);
 		}
@@ -556,10 +807,13 @@ export function createTools(corpus: Corpus) {
 			basis:
 				"Each project sits at its last-active date in the public portfolio audit.",
 			generated_at: corpus.projects.generated_at,
+			as_of,
+			age_days,
+			note: staleNote(as_of, age_days),
 			count: cards.length - undated.length,
 			undated,
 			months: grouped,
-			archive: archiveSummary(),
+			archive: archiveSummary(as_of, now),
 		};
 	}
 

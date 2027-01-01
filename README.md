@@ -32,12 +32,12 @@ SSRF / exfil surface).
 
 | Tool | Purpose |
 |---|---|
-| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit`. Singular and plural forms match each other |
+| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit`. Singular and plural forms match each other. Gives `as_of` |
 | `get_document` | Full Markdown of one document by `id` |
 | `list_corpus` | The table of contents; optional `type` filter |
 | `get_profile` | About, now, and uses. Missing standalone pages draw their text from the corresponding About sections |
-| `list_projects` | Curated public-safe projects and anonymized aggregates, with optional `status` and `limit` |
-| `list_repo_profiles` | Public-safe repo profile index with freshness and proof counts, with optional `attentionState` and `limit` |
+| `list_projects` | Curated public-safe projects and anonymized aggregates, with optional `status` (the recorded word) and `limit`. Gives `as_of` and `age_days`; see "How old the facts are" |
+| `list_repo_profiles` | Public-safe repo profile index with freshness and proof counts, with optional `attentionState` and `limit`. Gives `as_of` and `age_days` |
 | `get_repo_profile` | One repo answering profile by the `repoId` argument |
 | `get_operant_results` | Public, sanitized OPERANT calibration results (per-model OCS) |
 | `show_project_gallery` | Curated projects as gallery cards (MCP App); optional `status`, `lifecycle` |
@@ -103,6 +103,19 @@ fails if that file is stale.
 Documents are also exposed as **Resources** (`portfolio://essays/{slug}`, `portfolio://book/{slug}`,
 `portfolio://notes/{slug}`, `portfolio://profile`), and there are two **Prompts**:
 `introduce_saagar` and `summarize_writing_on` (grounded in a live `search`).
+
+## How old the facts are
+
+Project status, lifecycle and repo-profile freshness are words recorded on the day the
+site's list was baked. Every answer says which day (`as_of`) and, for project and repo
+facts, how many days ago that was (`age_days`, counted at the moment of the call).
+Once a list is more than 31 days old, a word that claimed current activity ("active",
+"recent", "fresh") reads "unconfirmed", with the recorded word and date beside it in
+`recorded`; "stale", "dormant" and "archived" stay as they are. Filters match the
+recorded word. A filter with no match returns the words that do match, with counts,
+and the size of the wider archive that is counted but not listed. The only word not
+re-read is the one inside a stored repo profile, which `get_repo_profile` returns as
+baked.
 
 ## Retrieval
 
