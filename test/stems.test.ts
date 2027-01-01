@@ -75,6 +75,16 @@ describe("plural pairs over the baked corpus", () => {
 		expect(tools.search("memories").count).toBeGreaterThan(0);
 	});
 
+	it("finds from the singular what the corpus only writes in the plural", () => {
+		for (const [one, many] of [
+			["fingerprint", "fingerprints"],
+			["expectation", "expectations"],
+		] as const) {
+			expect(top5(many).length).toBeGreaterThan(0);
+			expect(top5(one)).toEqual(top5(many));
+		}
+	});
+
 	it("keeps a snippet on the word that matched", () => {
 		const hit = tools.search("memories", { limit: 1 }).results[0];
 		expect(hit?.snippet.toLowerCase()).toMatch(/memor(y|ies)/);
