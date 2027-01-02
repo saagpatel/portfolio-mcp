@@ -319,16 +319,20 @@ no shell, destructive or exfiltration capability in the tools, and counts no hig
 reports 21 high findings that way. It also reports low and medium findings on four tools, for
 words such as "search", "url" and "update".
 
+Repeated on January 1, 2027, with mcp-audit 4.2.0 and all 14 tools: again **grade D** with
+`high_risk_servers: 0`, for the same reason. It reports 20 high findings on resources.
+
 To repeat it, start a local copy with `npx wrangler dev --ip 127.0.0.1 --port 8787`. When it
 says it is ready, run this in a second terminal. It connects only to the address in the file.
 
 ```sh
 echo '{"mcpServers":{"portfolio":{"type":"http","url":"http://127.0.0.1:8787/mcp"}}}' > audit-target.json
-uvx --from mcp-audits==3.0.0 mcp-audit check --config audit-target.json --connect-all \
+uvx --from mcp-audits mcp-audit check --config audit-target.json --connect-all \
   --inject-check --ssrf-check --trifecta-check --shadow-check --details
 ```
 
-`scripts/audit-mcp.sh` still uses the `scan` form of mcp-audit 2.x, which 3.0 refuses.
+`scripts/audit-mcp.sh` does both steps: it starts the local copy, runs this check, prints a summary
+of the report and stops the copy again. It needs `uvx`.
 
 ## Status
 
