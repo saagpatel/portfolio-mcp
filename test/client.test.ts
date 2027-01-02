@@ -218,6 +218,30 @@ describe("MCP App client", () => {
 		).toBe("true");
 	});
 
+	it("shows why the server matched nothing, until a search in the page", async () => {
+		const { fromHost } = await boot();
+		fromHost(
+			toolResult({
+				...galleryView([]),
+				no_match: {
+					asked: "archived",
+					status_words: [["stale", 2]],
+					lifecycle_words: [["dormant", 1]],
+					note: "None of the listed projects has it.",
+				},
+			}),
+		);
+		expect(app()?.textContent).toContain("None of the listed projects has it.");
+		expect(app()?.textContent).toContain("Status: stale (2)");
+	});
+
+	it("shows a tool's own error, escaped", async () => {
+		const { fromHost } = await boot();
+		fromHost(toolResult({ error: 'No document with id "<img src=x>".' }));
+		expect(app()?.textContent).toContain('No document with id "<img src=x>".');
+		expect(app()?.querySelector("img")).toBeNull();
+	});
+
 	it("applies host context changes after startup", async () => {
 		const { fromHost } = await boot();
 		fromHost({

@@ -4,6 +4,8 @@
 
 import { findReadingPath, makeCore, type ReadingPathResult } from "../graph";
 import type {
+	CountPair,
+	NoMatch,
 	ArchiveSummary,
 	DemoView,
 	GalleryCard,
@@ -196,11 +198,27 @@ ${actions ? `<div class="actions">${actions}</div>` : ""}
 </li>`;
 }
 
+/** Why the server's filter matched nothing, and the words that would. */
+function noMatchBlock(none: NoMatch): string {
+	const words = (label: string, pairs: CountPair[]): string =>
+		pairs.length
+			? `<p class="note">${label}: ${pairs.map(([w, n]) => `${esc(w)} (${esc(n)})`).join(", ")}</p>`
+			: "";
+	return `<div class="empty"><p>${esc(none.note)}</p>${words("Status", none.status_words)}${words("Lifecycle", none.lifecycle_words)}</div>`;
+}
+
+/** `noMatch` is for an answer the server's own filter left empty; a search
+ * inside the page that finds nothing gets the plain line. */
 export function galleryCards(
 	cards: GalleryCard[],
 	opts: RenderOptions,
+	noMatch?: NoMatch,
 ): string {
-	if (!cards.length) return `<p class="empty">No projects match.</p>`;
+	if (!cards.length) {
+		return noMatch
+			? noMatchBlock(noMatch)
+			: `<p class="empty">No projects match.</p>`;
+	}
 	return `<ul class="grid">${cards.map((c) => card(c, opts)).join("")}</ul>`;
 }
 

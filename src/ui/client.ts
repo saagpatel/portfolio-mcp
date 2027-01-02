@@ -23,6 +23,7 @@ import {
 	filterCards,
 	type GallerySort,
 	type GalleryState,
+	esc,
 	galleryCards,
 	galleryControls,
 	galleryHeader,
@@ -190,7 +191,11 @@ export function startApp(): () => void {
 		const grid = document.getElementById("grid");
 		if (!grid || !gallery.view) return;
 		const cards: GalleryCard[] = filterCards(gallery.view.cards, gallery.state);
-		grid.innerHTML = galleryCards(cards, options());
+		grid.innerHTML = galleryCards(
+			cards,
+			options(),
+			gallery.view.cards.length ? undefined : gallery.view.no_match,
+		);
 		const shown = document.getElementById("shown");
 		if (shown) shown.textContent = `${cards.length} of ${gallery.view.count}`;
 	}
@@ -477,6 +482,8 @@ export function startApp(): () => void {
 			isRecord(data.frame)
 		) {
 			renderReading(data as ReadingMapView);
+		} else if (typeof data.error === "string") {
+			setStatus(esc(data.error));
 		} else {
 			setStatus("This tool result is not a view this app knows.");
 		}

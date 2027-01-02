@@ -268,6 +268,26 @@ describe("dated views", () => {
 	});
 });
 
+describe("a filter the server could not match", () => {
+	const tools = createTools(invented(), () => daysAfter(LIST_DATE, 60));
+
+	it("shows why, and the words that do match, escaped", () => {
+		const view = tools.projectGallery({ lifecycle: "<b>archived" });
+		const html = galleryCards(view.cards, { canAsk: false }, view.no_match);
+		expect(html).toContain("None of the 4 listed projects");
+		expect(html).toContain("&lt;b&gt;archived");
+		expect(html).not.toContain("<b>archived");
+		expect(html).toContain("Status: stale (2), active (1), recent (1)");
+		expect(html).toContain("Lifecycle: active (2)");
+	});
+
+	it("keeps the plain line for a search inside the page", () => {
+		expect(galleryCards([], { canAsk: false })).toBe(
+			'<p class="empty">No projects match.</p>',
+		);
+	});
+});
+
 describe("unconfirmed pill contrast", () => {
 	const css = readFileSync("src/ui/styles.css", "utf8");
 	const channel = (hex: string, at: number): number => {

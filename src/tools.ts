@@ -93,6 +93,12 @@ export function dateOf(value: unknown): string | null {
 		: null;
 }
 
+/** The date in the first field that is there. A second field stands in only when
+ * the first is absent: one that is present and unreadable is no date. */
+function pickDate(...fields: unknown[]): string | null {
+	return dateOf(fields.find((f) => f !== undefined && f !== null));
+}
+
 /**
  * Whole UTC days from a YYYY-MM-DD date to now; null without a date. A date up to
  * a day ahead is a time-zone edge and counts as today; one further ahead is wrong
@@ -297,17 +303,24 @@ export function createTools(
 		return { as_of, age_days: ageDays(as_of, now), now };
 	}
 
-	/** Shown words for one project, plus the recorded ones when they differ. */
-	function dated<T extends { status: string | null; lifecycle: string | null }>(
-		p: T,
-		asOf: string | null,
-		now: Date,
-	): T & { recorded?: RecordedWords } {
+	/** Shown words for one project, plus the recorded ones when they differ, and
+	 * its last activity only if that is a usable date. */
+	function dated<
+		T extends {
+			status: string | null;
+			lifecycle: string | null;
+			last_active: string | null;
+		},
+	>(p: T, asOf: string | null, now: Date): T & { recorded?: RecordedWords } {
 		const status = shownWord(p.status, asOf, now);
 		const lifecycle = shownWord(p.lifecycle, asOf, now);
-		if (status === p.status && lifecycle === p.lifecycle) return p;
+		const last_active = usableDate(pickDate(p.last_active), now);
+		if (status === p.status && lifecycle === p.lifecycle) {
+			return { ...p, last_active };
+		}
 		return {
 			...p,
+			last_active,
 			status,
 			lifecycle,
 			recorded: { status: p.status, lifecycle: p.lifecycle, as_of: asOf },
@@ -368,11 +381,16 @@ export function createTools(
 		const a = corpus.projects.archive;
 		const wider = countPairs(a.lifecycle).find(([w]) => w === asked);
 		const listed = empty === "status" ? count("lifecycle", asked) : 0;
+		const counted = "they are counted in archive but not listed";
 		let elsewhere = "";
 		if (listed) {
+			const rest = (wider?.[1] ?? 0) - listed;
 			elsewhere = ` It is a lifecycle word here: ${listed} listed projects have it as their lifecycle.`;
+			if (rest > 0) {
+				elsewhere += ` ${rest} more in the wider archive of ${a.total} have that lifecycle; ${counted}.`;
+			}
 		} else if (wider) {
-			elsewhere = ` ${wider[1]} projects in the wider archive of ${a.total} have the lifecycle "${asked}"; they are counted in archive but not listed.`;
+			elsewhere = ` ${wider[1]} projects in the wider archive of ${a.total} have the lifecycle "${asked}"; ${counted}.`;
 		}
 		return {
 			asked,
@@ -632,8 +650,7 @@ export function createTools(
 		const profile = repoProfiles.profiles[repoId];
 		const now = clock();
 		const as_of = usableDate(
-			dateOf(profile.freshness.generated_at) ??
-				dateOf(repoProfiles.index.generated_at),
+			pickDate(profile.freshness.generated_at, repoProfiles.index.generated_at),
 			now,
 		);
 		const age_days = ageDays(as_of, now);
@@ -657,9 +674,7 @@ export function createTools(
 		const meta = isObj(corpus.operant?.figures.meta)
 			? corpus.operant?.figures.meta
 			: {};
-		return (
-			dateOf(corpus.operant?.profiles.generated_at) ?? dateOf(meta.generated)
-		);
+		return pickDate(corpus.operant?.profiles.generated_at, meta.generated);
 	}
 
 	/** get_operant_results: the public, sanitized OPERANT calibration results
@@ -716,7 +731,7 @@ export function createTools(
 				name: str(meta.name) ?? "OPERANT",
 				tagline: str(meta.tagline) ?? "",
 				claim: str(meta.claim) ?? "",
-				generated: str(meta.generated),
+				generated: usableDate(pickDate(meta.generated), clock()),
 				repo: siteLink(meta.repo, site),
 			},
 			metric: {

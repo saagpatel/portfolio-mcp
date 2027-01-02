@@ -164,6 +164,88 @@ describe("a date in the future", () => {
 	});
 });
 
+describe("two date fields", () => {
+	const index = "2026-06-01";
+	const now = () => daysAfter(index, 4);
+	const [id, stored] = Object.entries(repos.profiles)[0] ?? [];
+	if (!id || !stored || !corpus.operant) throw new Error("no baked data");
+	const operant = corpus.operant;
+	const withDates = (own: string | undefined) =>
+		createTools(
+			{
+				...corpus,
+				repoProfiles: {
+					index: { ...repos.index, generated_at: index },
+					profiles: {
+						[id]: {
+							...stored,
+							freshness: {
+								...stored.freshness,
+								status: "fresh",
+								generated_at: own,
+							},
+						},
+					},
+				},
+				operant: {
+					profiles: { ...operant.profiles, generated_at: own },
+					figures: { ...operant.figures, meta: { generated: index } },
+				},
+			},
+			now,
+		);
+
+	it("reads the second field only when the first is absent", () => {
+		const t = withDates(undefined);
+		const one = t.getRepoProfile(id);
+		expect(one).toMatchObject({
+			dated: { as_of: index, age_days: 4, freshness: { status: "fresh" } },
+		});
+		expect(t.getOperantResults().as_of).toBe(index);
+	});
+
+	it("does not fall back when the first is there and is no date", () => {
+		for (const bad of ["2026-02-30", "soon", "", "2027-01-01"]) {
+			const t = withDates(bad);
+			expect(t.getRepoProfile(id), bad).toMatchObject({
+				dated: {
+					as_of: null,
+					age_days: null,
+					freshness: { status: "unconfirmed", recorded: "fresh" },
+				},
+			});
+			expect(t.getOperantResults().as_of, bad).toBeNull();
+		}
+	});
+
+	it("states no impossible or future date for OPERANT's view or a last activity", () => {
+		for (const bad of ["2026-02-30", "2027-01-01"]) {
+			const data = invented();
+			const one = data.projects.curated.one;
+			if (!one) throw new Error("fixture");
+			data.projects.curated.one = { ...one, last_active: bad };
+			const t = createTools(
+				{
+					...data,
+					operant: {
+						profiles: operant.profiles,
+						figures: { ...operant.figures, meta: { generated: bad } },
+					},
+				},
+				() => daysAfter(LIST_DATE, 5),
+			);
+			const view = t.operantView();
+			expect("meta" in view ? view.meta.generated : "no view").toBeNull();
+			const card = t.projectGallery().cards.find((c) => c.slug === "one");
+			expect(card?.last_active).toBeNull();
+			expect(
+				t.listProjects().projects.find((p) => p.slug === "one")?.last_active,
+			).toBeNull();
+			expect(t.projectTimeline().undated).toEqual(["one"]);
+		}
+	});
+});
+
 describe("dated project facts on the baked corpus", () => {
 	it("gives as_of and age_days on every project and repo view", () => {
 		const t = createTools(corpus, () => atProjects(5));
@@ -297,6 +379,14 @@ describe("dated project facts on the baked corpus", () => {
 		).toContain("wider archive");
 		// a filter that matches has no such block
 		expect(t.listProjects({ status: "stale" }).no_match).toBeUndefined();
+	});
+
+	it("counts both the listed and the rest of a lifecycle asked as a status", () => {
+		const t = createTools(invented(), () => atList(60));
+		const note = t.listProjects({ status: "dormant" }).no_match?.note;
+		expect(note).toContain("1 listed projects have it as their lifecycle");
+		expect(note).toContain("7 more in the wider archive of 20");
+		expect(note).toContain("counted in archive but not listed");
 	});
 
 	it("matches unconfirmed as a filter once the words read that way", () => {
