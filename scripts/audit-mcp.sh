@@ -81,6 +81,8 @@ for audit in audits:
                 f"{finding.get('title', finding.get('kind', ''))} "
                 f"({finding.get('target_name') or finding.get('tool_name') or 'server'})"
             )
+if any(audit.get("connection_status") != "connected" or not audit.get("tools") for audit in audits):
+    sys.exit("the scan did not reach the server, so nothing was checked")
 PY
 else
 	echo "scanner did not write a report"
