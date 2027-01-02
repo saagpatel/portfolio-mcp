@@ -8,6 +8,8 @@ public-safe repo profiles, and benchmark results directly, instead of scraping H
 
 Read-only. Stateless. Public. No auth, no tracking, no database, no runtime egress.
 
+I fix things here when I feel like it, with no schedule and no promised dates.
+
 ## How it fits
 
 The website stays a pure static site. This server is a **sibling**, not a backend
