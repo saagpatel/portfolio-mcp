@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import { createReading } from "../src/reading";
@@ -30,6 +31,7 @@ import {
 	scoreDemo,
 	timelineBody,
 } from "../src/ui/render";
+import { daysAfter, invented, LIST_DATE } from "./dated-fixture";
 
 const card = (over: Partial<GalleryCard>): GalleryCard => ({
 	slug: "x",
@@ -131,12 +133,13 @@ describe("gallery rendering", () => {
 	it("offers lifecycle chips most common first, with the active one pressed", () => {
 		expect(lifecycleOptions(cards)).toEqual(["dormant", "active"]);
 		const view = createTools(corpus).projectGallery();
+		const word = view.cards.find((c) => c.lifecycle)?.lifecycle ?? "all";
 		const controls = galleryControls(view, {
 			query: "",
-			lifecycle: "dormant",
+			lifecycle: word,
 			sort: "recent",
 		});
-		expect(controls).toMatch(/data-lifecycle="dormant" aria-pressed="true"/);
+		expect(controls).toContain(`data-lifecycle="${word}" aria-pressed="true"`);
 		expect(controls).toMatch(/data-lifecycle="all" aria-pressed="false"/);
 		expect(galleryHeader(view)).toContain(`archive of ${view.archive.total}`);
 	});
@@ -211,12 +214,8 @@ describe("timeline rendering", () => {
 });
 
 describe("dated views", () => {
-	const DAY = 86_400_000;
-	const later = () =>
-		new Date(Date.parse(corpus.projects.generated_at.slice(0, 10)) + 90 * DAY);
-
 	it("shows the date, the age and the recorded word on an old list", () => {
-		const tools = createTools(corpus, later);
+		const tools = createTools(invented(), () => daysAfter(LIST_DATE, 90));
 		const gallery = tools.projectGallery();
 		const header = galleryHeader(gallery);
 		expect(header).toContain("Data as of");
@@ -248,15 +247,57 @@ describe("dated views", () => {
 	});
 
 	it("shows the recorded words as they were on a young list", () => {
-		const young = () =>
-			new Date(Date.parse(corpus.projects.generated_at.slice(0, 10)) + 5 * DAY);
-		const html = galleryCards(
-			createTools(corpus, young).projectGallery().cards,
-			{
-				canAsk: false,
-			},
-		);
+		const tools = createTools(invented(), () => daysAfter(LIST_DATE, 5));
+		const html = galleryCards(tools.projectGallery().cards, { canAsk: false });
 		expect(html).not.toContain("unconfirmed");
+	});
+
+	it("announces no date when the list's date is in the future", () => {
+		const tools = createTools(invented("2027-06-01T00:00:00Z"), () =>
+			daysAfter("2026-06-01", 0),
+		);
+		for (const html of [
+			galleryHeader(tools.projectGallery()),
+			timelineBody(tools.projectTimeline(), { canAsk: false }),
+			galleryCards(tools.projectGallery().cards, { canAsk: false }),
+		]) {
+			expect(html).not.toContain("Data as of");
+			expect(html).not.toContain("2027");
+		}
+		expect(galleryHeader(tools.projectGallery())).toContain("no usable date");
+	});
+});
+
+describe("unconfirmed pill contrast", () => {
+	const css = readFileSync("src/ui/styles.css", "utf8");
+	const channel = (hex: string, at: number): number => {
+		const v = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+		return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+	};
+	const luminance = (hex: string): number =>
+		0.2126 * channel(hex, 1) +
+		0.7152 * channel(hex, 3) +
+		0.0722 * channel(hex, 5);
+	const contrast = (a: string, b: string): number => {
+		const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+		return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+	};
+	/** The pill's colour and the card behind it, in each theme block. */
+	const themes = [...css.matchAll(/--bg-2: var\([^,]+, (#[0-9a-f]{6})\)/g)].map(
+		(m) => {
+			const rest = css.slice(m.index);
+			const ink = /--lc-unconfirmed: (#[0-9a-f]{6})/.exec(rest)?.[1] ?? "";
+			return { card: m[1] ?? "", ink };
+		},
+	);
+
+	it("is at least 4.5 to 1 on a card, light and dark", () => {
+		expect(themes).toHaveLength(3); // light, dark by attribute, dark by system
+		for (const { card, ink } of themes) {
+			expect(contrast(ink, card), `${ink} on ${card}`).toBeGreaterThanOrEqual(
+				4.5,
+			);
+		}
 	});
 });
 

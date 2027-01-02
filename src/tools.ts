@@ -82,10 +82,15 @@ const CLAIMS_CURRENT: ReadonlySet<string> = new Set([
 	"current",
 ]);
 
-/** YYYY-MM-DD from a date or timestamp string, else null. */
+/** YYYY-MM-DD from a date or timestamp string, else null. A day the calendar
+ * does not have (2026-02-30) is no date: Date.parse would roll it over. */
 export function dateOf(value: unknown): string | null {
 	const m = typeof value === "string" ? /^\d{4}-\d{2}-\d{2}/.exec(value) : null;
-	return m && !Number.isNaN(Date.parse(m[0])) ? m[0] : null;
+	if (!m) return null;
+	const time = Date.parse(m[0]);
+	return !Number.isNaN(time) && new Date(time).toISOString().startsWith(m[0])
+		? m[0]
+		: null;
 }
 
 /**
@@ -97,6 +102,12 @@ export function ageDays(asOf: string | null, now: Date): number | null {
 	if (!asOf) return null;
 	const days = Math.floor((now.getTime() - Date.parse(asOf)) / DAY_MS);
 	return days < -1 ? null : Math.max(0, days);
+}
+
+/** The date an answer may state: null when it is no date or lies in the future.
+ * Every as_of and recorded date goes through here; generated_at stays as baked. */
+function usableDate(date: string | null, now: Date): string | null {
+	return ageDays(date, now) === null ? null : date;
 }
 
 /**
@@ -282,7 +293,7 @@ export function createTools(
 		now: Date;
 	} {
 		const now = clock();
-		const as_of = dateOf(corpus.projects.generated_at);
+		const as_of = usableDate(dateOf(corpus.projects.generated_at), now);
 		return { as_of, age_days: ageDays(as_of, now), now };
 	}
 
@@ -407,7 +418,7 @@ export function createTools(
 		return {
 			query,
 			count: results.length,
-			as_of: dateOf(corpus.index.generated),
+			as_of: usableDate(dateOf(corpus.index.generated), clock()),
 			results,
 		};
 	}
@@ -432,7 +443,7 @@ export function createTools(
 			? corpus.index.documents.filter((d) => d.type === opts.type)
 			: corpus.index.documents;
 		return {
-			as_of: dateOf(corpus.index.generated),
+			as_of: usableDate(dateOf(corpus.index.generated), clock()),
 			counts: corpus.index.counts,
 			count: docs.length,
 			documents: docs,
@@ -485,7 +496,7 @@ export function createTools(
 			return about.slice(start, end);
 		};
 		return {
-			as_of: dateOf(corpus.index.generated),
+			as_of: usableDate(dateOf(corpus.index.generated), clock()),
 			name: corpus.index.title,
 			summary: corpus.index.summary,
 			site: corpus.index.site,
@@ -570,7 +581,7 @@ export function createTools(
 		}
 		if (opts.limit) profiles = profiles.slice(0, Math.max(opts.limit, 1));
 		const now = clock();
-		const as_of = dateOf(repoProfiles.index.generated_at);
+		const as_of = usableDate(dateOf(repoProfiles.index.generated_at), now);
 		const age_days = ageDays(as_of, now);
 		return {
 			available: true,
@@ -620,9 +631,11 @@ export function createTools(
 		// Everything added here sits under the one key "dated".
 		const profile = repoProfiles.profiles[repoId];
 		const now = clock();
-		const as_of =
+		const as_of = usableDate(
 			dateOf(profile.freshness.generated_at) ??
-			dateOf(repoProfiles.index.generated_at);
+				dateOf(repoProfiles.index.generated_at),
+			now,
+		);
 		const age_days = ageDays(as_of, now);
 		const recorded =
 			typeof profile.freshness.status === "string"
@@ -663,7 +676,7 @@ export function createTools(
 		const fig = op.figures;
 		return {
 			available: true,
-			as_of: operantDate(),
+			as_of: usableDate(operantDate(), clock()),
 			headline: fig.headline ?? null,
 			metric: fig.metric ?? null,
 			decision: fig.decision ?? null,

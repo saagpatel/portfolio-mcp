@@ -112,8 +112,8 @@ days ago that was (`age_days`, whole UTC days, counted at the moment of the call
 `get_repo_profile` gives them under `dated` and leaves the profile exactly as baked, so
 `integrity.payload_sha256` covers the answer without that key (hashed as the builder does:
 sorted keys, compact JSON, the hash field null).
-`search`, `list_corpus`, `get_profile` and `get_operant_results` give `as_of`. A list
-dated more than a day in the future counts as undated.
+`search`, `list_corpus`, `get_profile` and `get_operant_results` give `as_of`. A date the calendar does not have, or one more than a day in the future, counts as no date:
+`as_of` and the recorded date are null, and `generated_at` stays as baked.
 Once a list is more than 31 days old, a word that claimed current activity ("active",
 "recent", "fresh") reads "unconfirmed", with the recorded word and date beside it in
 `recorded` (`freshness_recorded` in the repo-profile list); "stale", "dormant" and
