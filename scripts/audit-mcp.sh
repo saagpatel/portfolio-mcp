@@ -44,9 +44,9 @@ fi
 
 echo "=== mcp-audit connected scan ==="
 scanner_status=0
-if mcp-audit scan --config "$CFG" --config-only \
+if uvx --from mcp-audits mcp-audit check --config "$CFG" --connect-all \
 	--inject-check --ssrf-check --trifecta-check --shadow-check \
-	--json "$REPORT" --verbose; then
+	--output-json "$REPORT" --details; then
 	scanner_status=0
 else
 	scanner_status=$?
@@ -61,20 +61,28 @@ import json, sys
 with open(sys.argv[1], encoding="utf-8") as report_file:
     data = json.load(report_file)
 print("top-level keys:", list(data) if isinstance(data, dict) else type(data).__name__)
-servers = data.get("servers", []) if isinstance(data, dict) else []
-for server in servers:
-    print(f"\nSERVER: {server.get('name')}")
-    for key in ("risk_score", "risk", "grade", "transport", "permissions"):
-        if key in server:
-            print(f"  {key}: {server[key]}")
-    findings = server.get("findings", [])
-    print(f"  findings: {len(findings)}")
-    for finding in findings:
-        print(
-            f"    - [{finding.get('severity', '?')}] "
-            f"{finding.get('rule_id', finding.get('id', ''))}: "
-            f"{finding.get('title', finding.get('message', ''))}"
-        )
+audits = data.get("audits", []) if isinstance(data, dict) else []
+if not audits:
+    sys.exit("the report names no server")
+print("grade:", (data.get("ux_summary") or {}).get("grade"))
+print("high-risk servers:", data.get("high_risk_servers"))
+for audit in audits:
+    server = audit.get("server") or {}
+    print(f"\nSERVER: {server.get('name')} ({audit.get('connection_status')})")
+    print(f"  tools: {len(audit.get('tools') or [])}")
+    print(f"  risk_score: {(audit.get('risk_score') or {}).get('composite')}")
+    for kind, findings in audit.items():
+        if not kind.endswith("_findings") or not findings:
+            continue
+        print(f"  {kind}: {len(findings)}")
+        for finding in findings:
+            print(
+                f"    - [{finding.get('severity', '?')}] {finding.get('rule_id', '')}: "
+                f"{finding.get('title', finding.get('kind', ''))} "
+                f"({finding.get('target_name') or finding.get('tool_name') or 'server'})"
+            )
+if any(audit.get("connection_status") != "connected" or not audit.get("tools") for audit in audits):
+    sys.exit("the scan did not reach the server, so nothing was checked")
 PY
 else
 	echo "scanner did not write a report"
