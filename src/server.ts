@@ -39,7 +39,11 @@ const INSTRUCTIONS =
 	"and play_demo the site's interactive demos (interleaving, failure-museum), " +
 	"as interactive views in hosts that support MCP Apps and as JSON elsewhere. " +
 	"find_reading_path joins two pieces by the links Saagar wrote, with the sentence " +
-	"behind each step, and show_reading_map gives every essay, note and numbered chapter with its links.";
+	"behind each step, and show_reading_map gives every essay, note and numbered chapter with its links. " +
+	"Project and repo answers carry the date of the data behind them (as_of and age_days, under dated in get_repo_profile); " +
+	"search, list_corpus, get_profile and get_operant_results carry as_of. " +
+	'Once project or repo facts are over 31 days old, a status or freshness that claimed current activity reads "unconfirmed", ' +
+	"with the recorded word and date beside it: treat those as unknown, not as current.";
 
 // MCP Apps (UI extension): each app is a ui:// HTML resource; a tool points at
 // it through _meta.ui.resourceUri (plus the legacy flat key older hosts read).
@@ -153,12 +157,16 @@ export function buildServer(): McpServer {
 		{
 			title: "List projects",
 			description:
-				"List the curated, public projects with stack, status, last-active date, and test/CI signals, plus anonymized portfolio-wide aggregates. Optionally filter by status.",
+				"List the curated, public projects with stack, status, last-active date, and test/CI signals, plus anonymized portfolio-wide aggregates. " +
+				'The answer carries as_of and age_days. Once the list is over 31 days old, a status or lifecycle that claimed activity reads "unconfirmed" ' +
+				'with the recorded word and date in "recorded". Optionally filter by the recorded status; a word with no match returns the words that do.',
 			inputSchema: {
 				status: z
 					.string()
 					.optional()
-					.describe('Filter by status, e.g. "active" or "archived"'),
+					.describe(
+						'Filter by recorded status, e.g. "stale", "active" or "recent"',
+					),
 				limit: z
 					.number()
 					.int()
@@ -179,7 +187,8 @@ export function buildServer(): McpServer {
 			title: "List repo profiles",
 			description:
 				"List public-safe repo answering profiles with repo id, attention state, freshness, " +
-				"and proof counts. Profiles are static artifacts baked from saagarpatel.dev, not live repo health.",
+				"and proof counts. Profiles are static artifacts baked from saagarpatel.dev, not live repo health. " +
+				'The answer carries as_of and age_days; once over 31 days old, freshness "fresh" reads "unconfirmed" with the recorded word beside it.',
 			inputSchema: {
 				attentionState: z
 					.string()
@@ -207,7 +216,9 @@ export function buildServer(): McpServer {
 			title: "Get repo profile",
 			description:
 				"Return one public-safe repo answering profile by repo_id, including purpose, safe commands, " +
-				"agent surfaces, proof refs, freshness, exclusions, limitations, and integrity metadata.",
+				"agent surfaces, proof refs, freshness, exclusions, limitations, and integrity metadata. " +
+				"The profile is returned exactly as baked; what the server adds (as_of, age_days, today's reading of the freshness word, a note) " +
+				'is under the one key "dated". integrity.payload_sha256 covers the profile without that key.',
 			inputSchema: {
 				repoId: z
 					.string()
@@ -240,12 +251,15 @@ export function buildServer(): McpServer {
 			description:
 				"Show the curated public projects as a gallery of cards: name, category, stack, lifecycle, " +
 				"last-active date, test/CI signals, and the public repository link, with archive-wide totals. " +
+				'Carries as_of and age_days; once over 31 days old, "active" reads "unconfirmed" with the recorded word beside it. ' +
 				"Hosts that support MCP Apps render it as an interactive gallery; others get the same data as JSON.",
 			inputSchema: {
 				status: z
 					.string()
 					.optional()
-					.describe('Only projects with this status, e.g. "active" or "stale"'),
+					.describe(
+						'Only projects with this recorded status, e.g. "stale", "active" or "recent"',
+					),
 				lifecycle: z
 					.string()
 					.optional()

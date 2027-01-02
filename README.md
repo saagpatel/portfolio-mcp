@@ -32,13 +32,13 @@ SSRF / exfil surface).
 
 | Tool | Purpose |
 |---|---|
-| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit`. Regular singular and plural forms match each other |
+| `search` | BM25 search for `query` across the corpus, with optional `section` and `limit`. Regular singular and plural forms match each other. Gives `as_of` |
 | `get_document` | Full Markdown of one document by `id` |
 | `list_corpus` | The table of contents; optional `type` filter |
 | `get_profile` | About, now, and uses. Missing standalone pages draw their text from the corresponding About sections |
-| `list_projects` | Curated public-safe projects and anonymized aggregates, with optional `status` and `limit` |
-| `list_repo_profiles` | Public-safe repo profile index with freshness and proof counts, with optional `attentionState` and `limit` |
-| `get_repo_profile` | One repo answering profile by the `repoId` argument |
+| `list_projects` | Curated public-safe projects and anonymized aggregates, with optional `status` (the recorded word) and `limit`. Gives `as_of` and `age_days`; see "How old the facts are" |
+| `list_repo_profiles` | Public-safe repo profile index with freshness and proof counts, with optional `attentionState` and `limit`. Gives `as_of` and `age_days` |
+| `get_repo_profile` | One repo answering profile by the `repoId` argument, as baked, with `dated` beside it |
 | `get_operant_results` | Public, sanitized OPERANT calibration results (per-model OCS) |
 | `show_project_gallery` | Curated projects as gallery cards (MCP App); optional `status`, `lifecycle` |
 | `show_project_timeline` | Curated projects by last-active month, with archive lifecycle mix (MCP App) |
@@ -103,6 +103,26 @@ fails if that file is stale.
 Documents are also exposed as **Resources** (`portfolio://essays/{slug}`, `portfolio://book/{slug}`,
 `portfolio://notes/{slug}`, `portfolio://profile`), and there are two **Prompts**:
 `introduce_saagar` and `summarize_writing_on` (grounded in a live `search`).
+
+## How old the facts are
+
+Project status, lifecycle and repo-profile freshness are words recorded on the day the
+site's list was baked. The project and repo tools say which day (`as_of`) and how many
+days ago that was (`age_days`, whole UTC days, counted at the moment of the call).
+`get_repo_profile` gives them under `dated` and leaves the profile exactly as baked, so
+`integrity.payload_sha256` covers the answer without that key (hashed as the builder does:
+sorted keys, compact JSON, the hash field null).
+`search`, `list_corpus`, `get_profile` and `get_operant_results` give `as_of`. A date the calendar does not have, or one more than a day in the future, counts as no date:
+`as_of` and the recorded date are null, and `generated_at` stays as baked.
+Once a list is more than 31 days old, a word that claimed current activity ("active",
+"recent", "fresh") reads "unconfirmed", with the recorded word and date beside it in
+`recorded` (`freshness_recorded` in the repo-profile list); "stale", "dormant" and
+"archived" stay as they are. Filters match the recorded word, and "unconfirmed"
+matches the words that read that way. A `status` or `lifecycle` filter with no match
+returns the words that do match, with counts. This rule covers status, lifecycle and
+freshness. A repo's attention state, the archive's maintained count and the words
+inside a stored repo profile (which `get_repo_profile` returns as baked) are given as
+recorded.
 
 ## Retrieval
 

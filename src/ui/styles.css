@@ -25,6 +25,7 @@
 	--lc-manual-only: #2563eb;
 	--lc-dormant: #b45309;
 	--lc-archived: #78716c;
+	--lc-unconfirmed: #68635f;
 	--lc-none: #c4bdb0;
 	color-scheme: light dark;
 }
@@ -41,6 +42,7 @@
 	--lc-manual-only: #60a5fa;
 	--lc-dormant: #fbbf24;
 	--lc-archived: #a8a29e;
+	--lc-unconfirmed: #d6d3d1;
 	--lc-none: #57534e;
 }
 
@@ -57,6 +59,7 @@
 		--lc-manual-only: #60a5fa;
 		--lc-dormant: #fbbf24;
 		--lc-archived: #a8a29e;
+		--lc-unconfirmed: #d6d3d1;
 		--lc-none: #57534e;
 	}
 }
@@ -351,6 +354,9 @@ input[type="search"] {
 }
 .lc-archived {
 	--lc: var(--lc-archived);
+}
+.lc-unconfirmed {
+	--lc: var(--lc-unconfirmed);
 }
 
 /* ---- archive bar ---- */

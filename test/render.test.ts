@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { corpus } from "../src/corpus";
 import { createReading } from "../src/reading";
@@ -30,6 +31,7 @@ import {
 	scoreDemo,
 	timelineBody,
 } from "../src/ui/render";
+import { daysAfter, invented, LIST_DATE } from "./dated-fixture";
 
 const card = (over: Partial<GalleryCard>): GalleryCard => ({
 	slug: "x",
@@ -131,12 +133,13 @@ describe("gallery rendering", () => {
 	it("offers lifecycle chips most common first, with the active one pressed", () => {
 		expect(lifecycleOptions(cards)).toEqual(["dormant", "active"]);
 		const view = createTools(corpus).projectGallery();
+		const word = view.cards.find((c) => c.lifecycle)?.lifecycle ?? "all";
 		const controls = galleryControls(view, {
 			query: "",
-			lifecycle: "dormant",
+			lifecycle: word,
 			sort: "recent",
 		});
-		expect(controls).toMatch(/data-lifecycle="dormant" aria-pressed="true"/);
+		expect(controls).toContain(`data-lifecycle="${word}" aria-pressed="true"`);
 		expect(controls).toMatch(/data-lifecycle="all" aria-pressed="false"/);
 		expect(galleryHeader(view)).toContain(`archive of ${view.archive.total}`);
 	});
@@ -164,6 +167,9 @@ describe("timeline rendering", () => {
 			title: "Project timeline",
 			basis: "basis",
 			generated_at: "t",
+			as_of: null,
+			age_days: null,
+			note: null,
 			count: 1,
 			undated: ["ghost"],
 			months: [
@@ -204,6 +210,114 @@ describe("timeline rendering", () => {
 		const view = createTools(corpus).projectTimeline();
 		expect(view.months.length).toBeGreaterThan(0);
 		expect(timelineBody(view, { canAsk: true })).toContain('class="event lc-');
+	});
+});
+
+describe("dated views", () => {
+	it("shows the date, the age and the recorded word on an old list", () => {
+		const tools = createTools(invented(), () => daysAfter(LIST_DATE, 90));
+		const gallery = tools.projectGallery();
+		const header = galleryHeader(gallery);
+		expect(header).toContain("Data as of");
+		expect(header).toContain("90 days old");
+		const html = galleryCards(gallery.cards, { canAsk: false });
+		expect(html).toContain("unconfirmed");
+		expect(html).toMatch(/recorded (status|lifecycle) [a-z-]+/);
+		expect(html).not.toMatch(/audit: active/);
+		expect(html).not.toMatch(/audit: recent/);
+		// The date on a card is history, not a claim that the project is active now.
+		expect(html).toContain("Last active <time");
+		expect(html).not.toMatch(/>Active </);
+		// A card and list_projects give the same words for the same project.
+		const facts = new Map(
+			tools.listProjects().projects.map((p) => [p.slug, p]),
+		);
+		for (const card of gallery.cards) {
+			const fact = facts.get(card.slug);
+			expect([card.status, card.lifecycle, card.last_active]).toEqual([
+				fact?.status,
+				fact?.lifecycle,
+				fact?.last_active,
+			]);
+		}
+		const timeline = timelineBody(tools.projectTimeline(), { canAsk: false });
+		expect(timeline).toContain("Data as of");
+		expect(timeline).toContain("unconfirmed (recorded active)");
+		expect(timeline).not.toMatch(/active · audit: active/);
+	});
+
+	it("shows the recorded words as they were on a young list", () => {
+		const tools = createTools(invented(), () => daysAfter(LIST_DATE, 5));
+		const html = galleryCards(tools.projectGallery().cards, { canAsk: false });
+		expect(html).not.toContain("unconfirmed");
+	});
+
+	it("announces no date when the list's date is in the future", () => {
+		const tools = createTools(invented("2027-06-01T00:00:00Z"), () =>
+			daysAfter("2026-06-01", 0),
+		);
+		for (const html of [
+			galleryHeader(tools.projectGallery()),
+			timelineBody(tools.projectTimeline(), { canAsk: false }),
+			galleryCards(tools.projectGallery().cards, { canAsk: false }),
+		]) {
+			expect(html).not.toContain("Data as of");
+			expect(html).not.toContain("2027");
+		}
+		expect(galleryHeader(tools.projectGallery())).toContain("no usable date");
+	});
+});
+
+describe("a filter the server could not match", () => {
+	const tools = createTools(invented(), () => daysAfter(LIST_DATE, 60));
+
+	it("shows why, and the words that do match, escaped", () => {
+		const view = tools.projectGallery({ lifecycle: "<b>archived" });
+		const html = galleryCards(view.cards, { canAsk: false }, view.no_match);
+		expect(html).toContain("None of the 4 listed projects");
+		expect(html).toContain("&lt;b&gt;archived");
+		expect(html).not.toContain("<b>archived");
+		expect(html).toContain("Status: stale (2), active (1), recent (1)");
+		expect(html).toContain("Lifecycle: active (2)");
+	});
+
+	it("keeps the plain line for a search inside the page", () => {
+		expect(galleryCards([], { canAsk: false })).toBe(
+			'<p class="empty">No projects match.</p>',
+		);
+	});
+});
+
+describe("unconfirmed pill contrast", () => {
+	const css = readFileSync("src/ui/styles.css", "utf8");
+	const channel = (hex: string, at: number): number => {
+		const v = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+		return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+	};
+	const luminance = (hex: string): number =>
+		0.2126 * channel(hex, 1) +
+		0.7152 * channel(hex, 3) +
+		0.0722 * channel(hex, 5);
+	const contrast = (a: string, b: string): number => {
+		const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+		return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
+	};
+	/** The pill's colour and the card behind it, in each theme block. */
+	const themes = [...css.matchAll(/--bg-2: var\([^,]+, (#[0-9a-f]{6})\)/g)].map(
+		(m) => {
+			const rest = css.slice(m.index);
+			const ink = /--lc-unconfirmed: (#[0-9a-f]{6})/.exec(rest)?.[1] ?? "";
+			return { card: m[1] ?? "", ink };
+		},
+	);
+
+	it("is at least 4.5 to 1 on a card, light and dark", () => {
+		expect(themes).toHaveLength(3); // light, dark by attribute, dark by system
+		for (const { card, ink } of themes) {
+			expect(contrast(ink, card), `${ink} on ${card}`).toBeGreaterThanOrEqual(
+				4.5,
+			);
+		}
 	});
 });
 

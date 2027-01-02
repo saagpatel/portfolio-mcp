@@ -81,7 +81,7 @@ describe("plural folding", () => {
 		expect(stem("memory")).toBe("memory");
 	});
 
-	it("keeps all thirteen look-alikes apart with both words in the corpus", () => {
+	it("keeps every look-alike on the list apart with both words in the corpus", () => {
 		// Written out here, not read from NO_FOLD: dropping a word there fails.
 		const pairs: ReadonlyArray<readonly [string, string]> = [
 			["news", "new"],
@@ -97,6 +97,10 @@ describe("plural folding", () => {
 			["generals", "general"],
 			["lasts", "last"],
 			["grounds", "ground"],
+			["theses", "these"],
+			["theirs", "their"],
+			["ours", "our"],
+			["yours", "your"],
 		];
 		expect([...NO_FOLD].sort()).toEqual(pairs.map(([many]) => many).sort());
 		const both = makeStemmer(new Set(pairs.flat()));
@@ -104,6 +108,28 @@ describe("plural folding", () => {
 			expect(both(many)).toBe(many);
 			expect(both(one)).toBe(one);
 		}
+	});
+
+	it("does not reach an excepted word the corpus lacks, from either side", () => {
+		const back = makeStemmer(new Set(["theses", "theirs", "yours"]));
+		for (const w of ["these", "their", "your"]) expect(back(w)).toBe(w);
+		const forward = makeStemmer(new Set(["these", "their", "our", "your"]));
+		for (const w of ["theses", "theirs", "ours", "yours"]) {
+			expect(forward(w)).toBe(w);
+		}
+	});
+
+	it("lets exact words break only true ties, not near ones", () => {
+		// "b" says it once less, so it scores a hair below "a".
+		const idx = new Bm25([
+			{ id: "a", title: "", text: "memory ".repeat(1000) },
+			{ id: "b", title: "", text: "memories ".repeat(999) },
+		]);
+		const hits = idx.search("memories");
+		const [first, second] = hits;
+		expect(first?.score).toBeGreaterThan(second?.score ?? 0);
+		expect((first?.score ?? 0) - (second?.score ?? 0)).toBeLessThan(5e-7);
+		expect(hits.map((h) => h.id)).toEqual(["a", "b"]);
 	});
 
 	it("drops es only after an ending that takes it, in both directions", () => {

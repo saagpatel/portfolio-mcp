@@ -4,6 +4,8 @@
 
 import { findReadingPath, makeCore, type ReadingPathResult } from "../graph";
 import type {
+	CountPair,
+	NoMatch,
 	ArchiveSummary,
 	DemoView,
 	GalleryCard,
@@ -16,6 +18,7 @@ import type {
 	OperantView,
 	ProjectGalleryView,
 	ProjectTimelineView,
+	RecordedWords,
 	ReadingMapPoint,
 	ReadingMapView,
 } from "../types";
@@ -81,6 +84,12 @@ export function lifecycleClass(lifecycle: string | null): string {
 const lifecycleLabel = (lifecycle: string | null): string =>
 	lifecycle ?? "no lifecycle";
 
+/** "recorded status stale, lifecycle active, Aug 22, 2026", beside a replaced word. */
+const recordedNote = (r: RecordedWords | undefined): string =>
+	r
+		? `recorded ${[r.status && `status ${r.status}`, r.lifecycle && `lifecycle ${r.lifecycle}`].filter(Boolean).join(", ")}, ${formatDate(r.as_of)}`
+		: "";
+
 const plural = (n: number, word: string): string =>
 	`${n} ${word}${n === 1 ? "" : "s"}`;
 
@@ -120,6 +129,16 @@ export function filterCards(
 	return matches; // the server already sends newest first
 }
 
+/** " Data as of Aug 22, 2026 (130 days old)." plus the view's own note. */
+const dataDate = (view: {
+	as_of: string | null;
+	age_days: number | null;
+	note: string | null;
+}): string =>
+	(view.as_of
+		? ` Data as of ${esc(formatDate(view.as_of))}${view.age_days === null ? "" : ` (${esc(plural(view.age_days, "day"))} old)`}.`
+		: "") + (view.note ? ` ${esc(view.note)}` : "");
+
 export function galleryHeader(view: ProjectGalleryView): string {
 	const a = view.archive;
 	const stat = (label: string, value: number): string =>
@@ -127,7 +146,7 @@ export function galleryHeader(view: ProjectGalleryView): string {
 	return `<header class="head">
 <div>
 <h1>Projects</h1>
-<p class="sub">${esc(plural(view.count, "curated public project"))}, from an archive of ${esc(a.total)} repositories.</p>
+<p class="sub">${esc(plural(view.count, "curated public project"))}, from an archive of ${esc(a.total)} repositories.${dataDate(view)}</p>
 </div>
 <dl class="stats" aria-label="Archive totals">${stat("Maintained", a.maintained)}${stat("Tested", a.tested)}${stat("With CI", a.ci)}</dl>
 </header>`;
@@ -170,20 +189,36 @@ function card(c: GalleryCard, opts: RenderOptions): string {
 			: "",
 	].join("");
 	return `<li class="card">
-<div class="card-top"><h2>${esc(c.name)}</h2><span class="pill ${lifecycleClass(c.lifecycle)}">${esc(lifecycleLabel(c.lifecycle))}</span></div>
+<div class="card-top"><h2>${esc(c.name)}</h2><span class="pill ${lifecycleClass(c.lifecycle)}"${c.recorded ? ` title="${esc(recordedNote(c.recorded))}"` : ""}>${esc(lifecycleLabel(c.lifecycle))}</span></div>
 ${c.category ? `<p class="cat">${esc(c.category)}</p>` : ""}
 ${c.purpose ? `<p class="purpose">${esc(c.purpose)}</p>` : ""}
 ${stack}
-<div class="meta"><span class="when">Active <time datetime="${esc(c.last_active ?? "")}">${formatDate(c.last_active)}</time></span>${c.status ? `<span class="status" title="Activity signal from the portfolio audit">audit: ${esc(c.status)}</span>` : ""}${flag(c.tests, "tests")}${flag(c.ci, "CI")}</div>
+<div class="meta"><span class="when">Last active <time datetime="${esc(c.last_active ?? "")}">${formatDate(c.last_active)}</time></span>${c.status ? `<span class="status" title="Activity signal from the portfolio audit">audit: ${esc(c.status)}${c.recorded ? ` (${esc(recordedNote(c.recorded))})` : ""}</span>` : ""}${flag(c.tests, "tests")}${flag(c.ci, "CI")}</div>
 ${actions ? `<div class="actions">${actions}</div>` : ""}
 </li>`;
 }
 
+/** Why the server's filter matched nothing, and the words that would. */
+function noMatchBlock(none: NoMatch): string {
+	const words = (label: string, pairs: CountPair[]): string =>
+		pairs.length
+			? `<p class="note">${label}: ${pairs.map(([w, n]) => `${esc(w)} (${esc(n)})`).join(", ")}</p>`
+			: "";
+	return `<div class="empty"><p>${esc(none.note)}</p>${words("Status", none.status_words)}${words("Lifecycle", none.lifecycle_words)}</div>`;
+}
+
+/** `noMatch` is for an answer the server's own filter left empty; a search
+ * inside the page that finds nothing gets the plain line. */
 export function galleryCards(
 	cards: GalleryCard[],
 	opts: RenderOptions,
+	noMatch?: NoMatch,
 ): string {
-	if (!cards.length) return `<p class="empty">No projects match.</p>`;
+	if (!cards.length) {
+		return noMatch
+			? noMatchBlock(noMatch)
+			: `<p class="empty">No projects match.</p>`;
+	}
 	return `<ul class="grid">${cards.map((c) => card(c, opts)).join("")}</ul>`;
 }
 
@@ -191,7 +226,10 @@ export function galleryCards(
 export function archiveBar(a: ArchiveSummary): string {
 	const segments: Array<{ label: string; n: number; cls: string }> =
 		a.lifecycle.map(([label, n]) => ({
-			label,
+			label:
+				label === "unconfirmed" && a.unconfirmed_words?.length
+					? `unconfirmed (recorded ${a.unconfirmed_words.join(" / ")})`
+					: label,
 			n,
 			cls: lifecycleClass(label),
 		}));
@@ -236,6 +274,7 @@ export function timelineBody(
 					const meta = [
 						lifecycleLabel(e.lifecycle),
 						e.status ? `audit: ${e.status}` : null,
+						e.recorded ? `(${recordedNote(e.recorded)})` : null,
 						e.stack.join(", "),
 					]
 						.filter(Boolean)
@@ -253,7 +292,7 @@ export function timelineBody(
 	const undated = view.undated.length
 		? `<p class="note">Undated: ${view.undated.map(esc).join(", ")}</p>`
 		: "";
-	return `<header class="head"><div><h1>${esc(view.title)}</h1><p class="sub">${esc(view.basis)}</p></div></header>
+	return `<header class="head"><div><h1>${esc(view.title)}</h1><p class="sub">${esc(view.basis)}${dataDate(view)}</p></div></header>
 ${archiveBar(view.archive)}
 ${months ? `<ol class="months">${months}</ol>` : `<p class="empty">No dated projects.</p>`}
 ${undated}`;

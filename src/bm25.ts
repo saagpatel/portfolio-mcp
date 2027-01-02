@@ -17,7 +17,8 @@ export const tokenize = (s: string): string[] =>
  * bites/bit, scrapes/scrap, statistics/statist, axes (of a chart)/axe,
  * odds/odd, sometimes/sometime, seconds (of time)/second (after first),
  * bounds (limits)/bound, generals (officers)/general, lasts (endures)/last,
- * grounds (reasons)/ground. Each is exercised in test/bm25.test.ts. Found by
+ * grounds (reasons)/ground, theses/these, and the possessives theirs/their,
+ * ours/our, yours/your. Each is exercised in test/bm25.test.ts. Found by
  * reading every fold over the baked corpus; a re-baked corpus can add more. */
 export const NO_FOLD: ReadonlySet<string> = new Set([
 	"news",
@@ -33,6 +34,10 @@ export const NO_FOLD: ReadonlySet<string> = new Set([
 	"generals",
 	"lasts",
 	"grounds",
+	"theses",
+	"theirs",
+	"ours",
+	"yours",
 ]);
 
 /** Dropping es leaves an English singular only after these endings; without
@@ -164,12 +169,11 @@ export class Bm25 {
 			const words = this.exact.get(id);
 			return words ? written.filter((w) => words.has(w)).length : 0;
 		};
-		const key = (score: number): number => Number(score.toFixed(6));
 		return [...scores.entries()]
 			.map(([id, score]) => ({ id, score }))
 			.sort(
 				(a, b) =>
-					key(b.score) - key(a.score) ||
+					b.score - a.score ||
 					exactCount(b.id) - exactCount(a.id) ||
 					(a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
 			)
